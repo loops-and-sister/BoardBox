@@ -1,0 +1,6 @@
+{
+  "name": "میزِ بازی | BoardBox",
+  "description": "مجموعه کامل ۱۰ بازی تخته‌ای و فکری آفلاین با بات‌های هوشمند، چندنفره محلی بدون اینترنت و چت آفلاین، ۱۱ تم روشن فانتزی، آموزش تعاملی و پروفایل سلفی",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
