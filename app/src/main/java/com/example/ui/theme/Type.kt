@@ -9,7 +9,15 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 val DigiCraftUltraBlackFontFamily = FontFamily(
+    Font(R.font.digi_craft_ultra_black, FontWeight.Normal),
+    Font(R.font.digi_craft_ultra_black, FontWeight.SemiBold),
+    Font(R.font.digi_craft_ultra_black, FontWeight.Bold),
     Font(R.font.digi_craft_ultra_black, FontWeight.Black)
+)
+
+val BalooBhaijaan2FontFamily = FontFamily(
+    Font(R.font.baloo_bhaijaan_2, FontWeight.Normal),
+    Font(R.font.baloo_bhaijaan_2, FontWeight.Bold)
 )
 
 val VazirmatnFontFamily = FontFamily(
@@ -21,8 +29,10 @@ val VazirmatnFontFamily = FontFamily(
 
 val NunitoFontFamily = FontFamily(
     Font(R.font.nunito, FontWeight.Normal),
+    Font(R.font.nunito, FontWeight.Medium),
     Font(R.font.nunito, FontWeight.SemiBold),
-    Font(R.font.nunito, FontWeight.Bold)
+    Font(R.font.nunito, FontWeight.Bold),
+    Font(R.font.nunito, FontWeight.ExtraBold)
 )
 
 val BoardBoxTypography = Typography(

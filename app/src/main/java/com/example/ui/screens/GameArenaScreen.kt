@@ -306,7 +306,7 @@ fun GameArenaScreen(
                             }
                         }
 
-                        // Reference Image 2 inline bottom chat bar ("سلام کن...") for multiplayer rooms
+                        // Inline bottom chat bar for multiplayer rooms
                         if (match.isNetworkMatch) {
                             InlineArenaChatBar(
                                 unreadCount = unreadChatCount,
@@ -358,9 +358,9 @@ fun GameArenaScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Button(
+                    BoardBox3DButton(
                         onClick = closePauseMenu,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pause_continue_btn")
+                        modifier = Modifier.fillMaxWidth().testTag("pause_continue_btn")
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -368,45 +368,47 @@ fun GameArenaScreen(
                     }
 
                     if (!isGuestInNetwork) {
-                        FilledTonalButton(
+                        BoardBox3DTonalButton(
                             onClick = {
                                 onSaveMatchOnly()
                                 localPauseMenuOpen = false
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pause_save_btn")
+                            modifier = Modifier.fillMaxWidth().testTag("pause_save_btn")
                         ) {
                             Icon(Icons.Default.BookmarkAdded, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("ذخیره بازی")
                         }
 
-                        OutlinedButton(
+                        BoardBox3DOutlinedButton(
                             onClick = {
                                 localPauseMenuOpen = false
                                 onSaveAndExitMatch()
                                 onExitMatch()
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pause_save_exit_btn")
+                            modifier = Modifier.fillMaxWidth().testTag("pause_save_exit_btn")
                         ) {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("ذخیره بازی و خروج")
                         }
 
-                        TextButton(
+                        BoardBox3DOutlinedButton(
                             onClick = { showDiscardConfirm = true },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pause_exit_no_save_btn")
+                            contentColor = MaterialTheme.colorScheme.error,
+                            borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth().testTag("pause_exit_no_save_btn")
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("خروج بدون ذخیره")
                         }
                     } else {
-                        TextButton(
+                        BoardBox3DOutlinedButton(
                             onClick = { showGuestLeaveConfirm = true },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pause_leave_match_btn")
+                            contentColor = MaterialTheme.colorScheme.error,
+                            borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth().testTag("pause_leave_match_btn")
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -426,16 +428,17 @@ fun GameArenaScreen(
             title = { Text("خروج بدون ذخیره") },
             text = { Text("تغییرات ذخیره‌نشده این بازی از بین خواهند رفت. آیا مطمئن هستید؟") },
             confirmButton = {
-                Button(
+                BoardBox3DButton(
                     onClick = triggerDiscardExit,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
                     modifier = Modifier.testTag("confirm_exit_without_save_btn")
                 ) {
                     Text("خروج بدون ذخیره")
                 }
             },
             dismissButton = {
-                TextButton(
+                BoardBox3DOutlinedButton(
                     onClick = { showDiscardConfirm = false },
                     modifier = Modifier.testTag("confirm_stay_in_game_btn")
                 ) {
@@ -452,19 +455,20 @@ fun GameArenaScreen(
             title = { Text("ترک مسابقه") },
             text = { Text("آیا از ترک این مسابقه مطمئن هستید؟") },
             confirmButton = {
-                Button(
+                BoardBox3DButton(
                     onClick = {
                         showGuestLeaveConfirm = false
                         triggerDiscardExit()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
                     modifier = Modifier.testTag("confirm_leave_match_btn")
                 ) {
                     Text("ترک مسابقه")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showGuestLeaveConfirm = false }) {
+                BoardBox3DOutlinedButton(onClick = { showGuestLeaveConfirm = false }) {
                     Text("بازگشت به بازی")
                 }
             }
@@ -497,14 +501,14 @@ private fun NetworkDisconnectBanner(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (isGuest) {
-                    Button(
+                    BoardBox3DButton(
                         onClick = onReconnect,
                         modifier = Modifier.weight(1f).testTag("arena_reconnect_btn")
                     ) {
                         Text("تلاش برای اتصال مجدد")
                     }
                 }
-                OutlinedButton(
+                BoardBox3DOutlinedButton(
                     onClick = onLeave,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -536,17 +540,20 @@ private fun CompactArenaHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            IconButton(
+            BoardBox3DIconButton(
                 onClick = onBack,
-                modifier = Modifier.size(42.dp).testTag("nav_back_button")
+                contentDescription = "بازگشت",
+                size = 48.dp,
+                modifier = Modifier.testTag("nav_back_button")
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
                     text = titleFa,
                     style = MaterialTheme.typography.titleMedium,
@@ -554,34 +561,59 @@ private fun CompactArenaHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "حرکت $moveCount • ${formatDurationFa(elapsedMillis)}",
-                    fontFamily = NunitoFontFamily,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "حرکت $moveCount •",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    LtrText(
+                        text = formatDurationFa(elapsedMillis),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = NunitoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
-            IconButton(
+            BoardBox3DIconButton(
                 onClick = onGameOptions,
-                modifier = Modifier.size(40.dp).testTag("arena_game_options_btn")
+                contentDescription = "تنظیمات بازی",
+                size = 48.dp,
+                modifier = Modifier.testTag("arena_game_options_btn")
             ) {
-                Icon(Icons.Default.Tune, contentDescription = "تنظیمات بازی")
+                Icon(Icons.Default.Tune, contentDescription = "تنظیمات بازی", modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onTutorial, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.HelpOutline, contentDescription = "آموزش")
+            BoardBox3DIconButton(
+                onClick = onTutorial,
+                contentDescription = "آموزش",
+                size = 48.dp
+            ) {
+                Icon(Icons.Default.HelpOutline, contentDescription = "آموزش", modifier = Modifier.size(20.dp))
             }
-            IconButton(
+            BoardBox3DIconButton(
                 onClick = onTogglePause,
-                modifier = Modifier.size(44.dp).testTag("arena_pause_button")
+                contentDescription = "توقف / منوی بازی",
+                size = 48.dp,
+                containerColor = if (isPaused) MaterialTheme.colorScheme.primaryContainer else LocalBoardBoxTokens.current.cardGradientStart,
+                contentColor = if (isPaused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("arena_pause_button")
             ) {
                 Icon(
                     imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                    contentDescription = "توقف / منوی بازی"
+                    contentDescription = "توقف / منوی بازی",
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            IconButton(onClick = onSettings, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Default.Settings, contentDescription = "تنظیمات")
+            BoardBox3DIconButton(
+                onClick = onSettings,
+                contentDescription = "تنظیمات",
+                size = 48.dp
+            ) {
+                Icon(Icons.Default.Settings, contentDescription = "تنظیمات", modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -617,10 +649,6 @@ private fun ArenaPlayersStrip(
     }
 }
 
-/**
- * Reference Image 2 & 7 clean 2-player HUD banner: round avatars on both ends,
- * active turn pill ("نوبت شما"), score readout in center, and status pips.
- */
 @Composable
 private fun TwoPlayerVersusHud(
     state: GameState,
@@ -662,13 +690,47 @@ private fun TwoPlayerVersusHud(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.padding(horizontal = 8.dp)
             ) {
-                Text(
-                    text = if (s0 != null && s1 != null) "$s0  --  $s1" else "VS",
-                    fontFamily = NunitoFontFamily,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                if (s0 != null && s1 != null) {
+                    // Explicit Row inheriting layoutDirection so s0 stays aligned beside p0
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LtrText(
+                            text = "$s0",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = NunitoFontFamily,
+                                fontSize = 18.sp
+                            ),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "--",
+                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = NunitoFontFamily),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LtrText(
+                            text = "$s1",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = NunitoFontFamily,
+                                fontSize = 18.sp
+                            ),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                } else {
+                    LtrText(
+                        text = "VS",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = NunitoFontFamily,
+                            fontSize = 18.sp
+                        ),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .width(68.dp)
@@ -830,9 +892,6 @@ private fun ArenaPlayerChip(
     }
 }
 
-/**
- * Reference Image 2 inline bottom chat bar ("سلام کن...") for multiplayer rooms.
- */
 @Composable
 private fun InlineArenaChatBar(
     unreadCount: Int,
@@ -858,7 +917,7 @@ private fun InlineArenaChatBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 38.dp)
+                    .heightIn(min = 42.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -880,7 +939,7 @@ private fun InlineArenaChatBar(
                 )
             }
 
-            FilledIconButton(
+            BoardBox3DIconButton(
                 onClick = {
                     val trimmed = draft.trim()
                     if (trimmed.isNotEmpty()) {
@@ -889,14 +948,22 @@ private fun InlineArenaChatBar(
                     }
                 },
                 enabled = draft.isNotBlank(),
-                modifier = Modifier.size(40.dp).testTag("arena_inline_chat_send")
+                contentDescription = "ارسال پیام",
+                size = 48.dp,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.testTag("arena_inline_chat_send")
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال پیام", modifier = Modifier.size(18.dp))
             }
 
-            FilledTonalIconButton(
+            BoardBox3DIconButton(
                 onClick = onExpandSheet,
-                modifier = Modifier.size(40.dp).testTag("arena_chat_fab")
+                contentDescription = "تاریخچه چت",
+                size = 48.dp,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.testTag("arena_chat_fab")
             ) {
                 BadgedBox(
                     badge = {
@@ -930,8 +997,20 @@ private fun ActiveGameBoardHost(
         is ReversiState -> ReversiBoard(state, isLocalTurnAllowed, options, onAction, modifier)
         is CheckersState -> CheckersBoard(state, isLocalTurnAllowed, options, onUndo, onAction, modifier)
         is ChessState -> ChessBoard(state, isLocalTurnAllowed, options, onUndo, onAction, modifier)
-        is LudoState -> LudoBoard(state, isLocalTurnAllowed, options, onAction, modifier)
-        is SnakesAndLaddersState -> SnakesAndLaddersBoard(state, isLocalTurnAllowed, options, onAction, modifier)
+        is LudoState -> LudoBoard(
+            state = state,
+            canInteract = isLocalTurnAllowed,
+            options = options,
+            onAction = onAction,
+            modifier = modifier
+        )
+        is SnakesAndLaddersState -> SnakesAndLaddersBoard(
+            state = state,
+            canInteract = isLocalTurnAllowed,
+            options = options,
+            onAction = onAction,
+            modifier = modifier
+        )
         is RockPaperScissorsState -> RockPaperScissorsBoard(
             state = state,
             canInteract = isLocalTurnAllowed,
@@ -986,16 +1065,16 @@ private fun ArenaResultCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (!isNetworkMatch) {
-                    Button(
+                    BoardBox3DButton(
                         onClick = onRestartMatch,
                         modifier = Modifier.weight(1f).testTag("rematch_button")
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("بازی مجدد")
                     }
                 }
-                OutlinedButton(
+                BoardBox3DOutlinedButton(
                     onClick = onExitMatch,
                     modifier = Modifier.weight(1f).testTag("finish_exit_button")
                 ) {

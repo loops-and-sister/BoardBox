@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.example.data.UserPreferences
+import com.example.ui.components.BoardBox3DButton
+import com.example.ui.components.BoardBox3DOutlinedButton
 import com.example.ui.components.BoardBoxBackdrop
 import com.example.ui.components.BoardBoxTopBar
 import com.example.ui.components.PlayerAvatarBadge
@@ -74,6 +77,14 @@ fun ProfileSelfieScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) onSaveGalleryUri(uri)
+    }
+
+    BackHandler(enabled = showCameraCapture || pendingCaptureFile != null) {
+        if (pendingCaptureFile != null) {
+            pendingCaptureFile = null
+        } else {
+            showCameraCapture = false
+        }
     }
 
     BoardBoxBackdrop {
@@ -119,7 +130,7 @@ fun ProfileSelfieScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Button(
+                                BoardBox3DButton(
                                     onClick = {
                                         onSaveCameraFile(pendingCaptureFile!!)
                                         pendingCaptureFile = null
@@ -129,7 +140,7 @@ fun ProfileSelfieScreen(
                                 ) {
                                     Text("تأیید عکس")
                                 }
-                                OutlinedButton(
+                                BoardBox3DOutlinedButton(
                                     onClick = { pendingCaptureFile = null },
                                     modifier = Modifier.weight(1f).testTag("retake_selfie_btn")
                                 ) {
@@ -152,7 +163,7 @@ fun ProfileSelfieScreen(
                         modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
+                        BoardBox3DButton(
                             onClick = {
                                 if (hasCameraPerm) showCameraCapture = true
                                 else cameraPermLauncher.launch(Manifest.permission.CAMERA)
@@ -163,7 +174,7 @@ fun ProfileSelfieScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(if (prefs.avatarPath == null) "گرفتن سلفی" else "تغییر سلفی")
                         }
-                        OutlinedButton(
+                        BoardBox3DOutlinedButton(
                             onClick = {
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -178,8 +189,10 @@ fun ProfileSelfieScreen(
                     }
 
                     if (prefs.avatarPath != null) {
-                        TextButton(
+                        BoardBox3DOutlinedButton(
                             onClick = onDeleteAvatar,
+                            contentColor = MaterialTheme.colorScheme.error,
+                            borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f),
                             modifier = Modifier.testTag("delete_avatar_btn")
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
@@ -223,12 +236,12 @@ fun ProfileSelfieScreen(
                     }
                 }
 
-                Button(
+                BoardBox3DButton(
                     onClick = {
                         onSaveName(nameDraft)
                         onFinish()
                     },
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).height(52.dp).testTag("profile_done_btn")
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).heightIn(min = 52.dp).testTag("profile_done_btn")
                 ) {
                     Text(if (isFirstLaunchOnboarding) "ورود به میزِ بازی" else "ذخیره و بازگشت")
                 }
@@ -281,7 +294,7 @@ private fun FrontCameraCaptureBox(
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
+                BoardBox3DButton(
                     onClick = {
                         val outFile = File(context.cacheDir, "selfie_tmp_${System.currentTimeMillis()}.jpg")
                         val outputOptions = ImageCapture.OutputFileOptions.Builder(outFile).build()
@@ -304,7 +317,7 @@ private fun FrontCameraCaptureBox(
                     Spacer(Modifier.width(6.dp))
                     Text("ثبت عکس")
                 }
-                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
+                BoardBox3DOutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
                     Text("انصراف")
                 }
             }

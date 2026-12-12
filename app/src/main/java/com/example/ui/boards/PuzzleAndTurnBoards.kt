@@ -43,6 +43,10 @@ import com.example.engine.core.GameAction
 import com.example.engine.core.GameId
 import com.example.engine.core.MatchStatus
 import com.example.engine.games.*
+import com.example.ui.components.BoardBox3DButton
+import com.example.ui.components.BoardBox3DIconButton
+import com.example.ui.components.BoardBox3DTonalButton
+import com.example.ui.components.LtrText
 import com.example.ui.motion.AnimatedPopIn
 import com.example.ui.motion.AnimationController
 import com.example.ui.theme.LocalBoardBoxTokens
@@ -378,43 +382,46 @@ fun LightConnectBoard(
             }
         }
 
-        // Bottom Circular Control Row (Reference Image 4)
+        // Bottom 3D Circular Control Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (options.showUndoButton) {
-                FilledTonalIconButton(
+                BoardBox3DIconButton(
                     onClick = { onAction(LightConnectAction.Undo(0)) },
                     enabled = canInteract && state.historyStack.isNotEmpty() && !state.levelCompleted,
-                    modifier = Modifier.size(48.dp).testTag("light_undo_btn")
+                    contentDescription = "بازگشت حرکت",
+                    modifier = Modifier.testTag("light_undo_btn")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "بازگشت حرکت")
                 }
             }
 
-            FilledTonalIconButton(
+            BoardBox3DIconButton(
                 onClick = { onSelectLevel((state.levelNumber - 1).coerceAtLeast(1)) },
                 enabled = state.levelNumber > 1,
-                modifier = Modifier.size(48.dp).testTag("light_prev_level_btn")
+                contentDescription = "مرحله قبل",
+                modifier = Modifier.testTag("light_prev_level_btn")
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "مرحله قبل")
             }
 
-            FilledTonalIconButton(
+            BoardBox3DIconButton(
                 onClick = { onAction(LightConnectAction.RestartLevel(0)) },
                 enabled = canInteract,
-                modifier = Modifier.size(48.dp).testTag("light_restart_btn")
+                contentDescription = "شروع مجدد مرحله",
+                modifier = Modifier.testTag("light_restart_btn")
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = "شروع مجدد مرحله")
             }
 
-            FilledTonalButton(
+            BoardBox3DTonalButton(
                 onClick = { onAction(LightConnectAction.UseHint(0)) },
                 enabled = canInteract && !state.levelCompleted && state.hintsUsed < state.maxHints,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                modifier = Modifier.height(48.dp).testTag("light_hint_btn")
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.testTag("light_hint_btn")
             ) {
                 Icon(Icons.Default.Lightbulb, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
@@ -423,19 +430,21 @@ fun LightConnectBoard(
 
             val canNext = state.levelNumber < state.totalLevels
             if (state.levelCompleted && canNext) {
-                Button(
+                BoardBox3DButton(
                     onClick = { onSelectLevel(state.levelNumber + 1) },
-                    modifier = Modifier.height(48.dp).testTag("light_next_level_btn")
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.testTag("light_next_level_btn")
                 ) {
                     Text("مرحله بعد", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             } else {
-                FilledTonalIconButton(
+                BoardBox3DIconButton(
                     onClick = { if (canNext) onSelectLevel(state.levelNumber + 1) },
                     enabled = canNext,
-                    modifier = Modifier.size(48.dp).testTag("light_next_level_btn")
+                    contentDescription = "مرحله بعد",
+                    modifier = Modifier.testTag("light_next_level_btn")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "مرحله بعد")
                 }
@@ -448,11 +457,10 @@ fun LightConnectBoard(
 private fun MetricPill(label: String, value: String, tag: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
+        LtrText(
             text = value,
-            fontFamily = NunitoFontFamily,
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = NunitoFontFamily),
             fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.testTag(tag)
         )
     }
@@ -713,7 +721,10 @@ fun MemoryMatchBoard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("جای کارت‌ها را حفظ کنید! ($peekSeconds ثانیه)", style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { onAction(MemoryMatchAction.FinishPeek(state.currentPlayerIndex)) }) {
+                    BoardBox3DTonalButton(
+                        onClick = { onAction(MemoryMatchAction.FinishPeek(state.currentPlayerIndex)) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
                         Text("شروع فوری")
                     }
                 }

@@ -1,11 +1,13 @@
 package com.example.ui.boards
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Casino
@@ -13,9 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -35,21 +35,124 @@ import com.example.engine.core.GameAction
 import com.example.engine.core.GameId
 import com.example.engine.core.MatchStatus
 import com.example.engine.games.*
+import com.example.ui.components.BoardBox3DButton
 import com.example.ui.components.Dice3D
-import com.example.ui.motion.AnimationController
+import com.example.ui.components.LtrText
 import com.example.ui.theme.LocalBoardBoxTokens
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.NunitoFontFamily
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+data class SnakesWaypoint(
+    val xNorm: Float,
+    val yNorm: Float,
+    val segmentDurationMs: Int
+)
+
+object SnakesMotionPath {
+    fun cellCenterNormalized(num: Int): Pair<Float, Float> {
+        if (num <= 0) return 0.05f to 0.975f
+        val clamped = num.coerceIn(1, 100)
+        val zero = clamped - 1
+        val boardRow = zero / 10
+        val rem = zero % 10
+        val col = if (boardRow % 2 == 0) rem else (9 - rem)
+        val rowFromTop = 9 - boardRow
+        return ((col + 0.5f) / 10f) to ((rowFromTop + 0.5f) / 10f)
+    }
+
+    fun snakeControlPointsNormalized(
+        headNum: Int,
+        tailNum: Int,
+        snakeIndex: Int
+    ): Pair<Pair<Float, Float>, Pair<Float, Float>> {
+        val (hx, hy) = cellCenterNormalized(headNum)
+        val (tx, ty) = cellCenterNormalized(tailNum)
+        val dx = tx - hx
+        val dy = ty - hy
+        val len = sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
+        val nx = -dy / len
+        val ny = dx / len
+        val curveSign = if (snakeIndex % 2 == 0) 1f else -1f
+        val cellSize = 0.1f
+        val wave = minOf(len * 0.24f, cellSize * 1.05f) * curveSign
+        val c1 = (hx + dx * 0.30f + nx * wave) to (hy + dy * 0.30f + ny * wave)
+        val c2 = (hx + dx * 0.70f - nx * wave) to (hy + dy * 0.70f - ny * wave)
+        return c1 to c2
+    }
+
+    fun sampleSnakeBezierNormalized(
+        headNum: Int,
+        tailNum: Int,
+        snakeIndex: Int,
+        samples: Int = 12
+    ): List<Pair<Float, Float>> {
+        val (hx, hy) = cellCenterNormalized(headNum)
+        val (tx, ty) = cellCenterNormalized(tailNum)
+        val (c1, c2) = snakeControlPointsNormalized(headNum, tailNum, snakeIndex)
+        return (1..samples).map { i ->
+            val t = i.toFloat() / samples.toFloat()
+            val u = 1f - t
+            val b0 = u * u * u
+            val b1 = 3f * u * u * t
+            val b2 = 3f * u * t * t
+            val b3 = t * t * t
+            val x = b0 * hx + b1 * c1.first + b2 * c2.first + b3 * tx
+            val y = b0 * hy + b1 * c1.second + b2 * c2.second + b3 * ty
+            x to y
+        }
+    }
+
+    /**
+     * Converts engine `lastTrail` into path-accurate normalized coordinates:
+     * - sequential square hops (forward roll or bounce back past 100)
+     * - smooth linear climb along ladders
+     * - cubic Bezier glide matching `drawCartoonSnake` down snakes
+     */
+    fun buildPathWaypointsNormalized(startPos: Int, trail: List<Int>): List<SnakesWaypoint> {
+        if (trail.isEmpty()) {
+            val (x, y) = cellCenterNormalized(startPos)
+            return listOf(SnakesWaypoint(x, y, 80))
+        }
+        val waypoints = mutableListOf<SnakesWaypoint>()
+        var prev = startPos
+        val snakeKeys = SnakesAndLaddersRules.SNAKES.keys.toList()
+
+        for (step in trail) {
+            when {
+                SnakesAndLaddersRules.SNAKES[prev] == step -> {
+                    val snakeIdx = snakeKeys.indexOf(prev).coerceAtLeast(0)
+                    val curve = sampleSnakeBezierNormalized(prev, step, snakeIdx, samples = 12)
+                    curve.forEach { (sx, sy) ->
+                        waypoints.add(SnakesWaypoint(sx, sy, 36))
+                    }
+                }
+                SnakesAndLaddersRules.LADDERS[prev] == step -> {
+                    val (lx, ly) = cellCenterNormalized(step)
+                    waypoints.add(SnakesWaypoint(lx, ly, 360))
+                }
+                else -> {
+                    val (cx, cy) = cellCenterNormalized(step)
+                    waypoints.add(SnakesWaypoint(cx, cy, 105))
+                }
+            }
+            prev = step
+        }
+        return waypoints
+    }
+}
 
 @Composable
 fun SnakesAndLaddersBoard(
     state: SnakesAndLaddersState,
     canInteract: Boolean,
     options: GameOptionsConfig = GameOptionsConfig(),
+    diceTestTag: String = "snakes_dice_3d",
     onAction: (GameAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -57,15 +160,59 @@ fun SnakesAndLaddersBoard(
     val visual = tokens.forGame(GameId.SNAKES_AND_LADDERS).applyBoardStyle(options.boardStyleIndex)
     val reduceMotion = LocalReduceMotion.current
 
-    // Animate player positions smoothly so climbs/slides glide across the board
-    val animatedPositions = state.positions.mapIndexed { idx, pos ->
-        val target = pos.toFloat()
-        val anim by animateFloatAsState(
-            targetValue = target,
-            animationSpec = AnimationController.crispTween(reduceMotion, 520),
-            label = "snake_player_$idx"
-        )
-        anim
+    val playerCount = state.players.size
+    val animXList = remember(playerCount) {
+        List(playerCount) { i ->
+            val p = state.positions.getOrElse(i) { 0 }
+            Animatable(SnakesMotionPath.cellCenterNormalized(p).first)
+        }
+    }
+    val animYList = remember(playerCount) {
+        List(playerCount) { i ->
+            val p = state.positions.getOrElse(i) { 0 }
+            Animatable(SnakesMotionPath.cellCenterNormalized(p).second)
+        }
+    }
+    var prevPositions by remember(playerCount) { mutableStateOf(state.positions) }
+
+    LaunchedEffect(state.stateVersion, state.positions, reduceMotion) {
+        val oldPositions = prevPositions
+        if (reduceMotion || state.moveCount == 0 || oldPositions.size != state.positions.size) {
+            state.positions.forEachIndexed { idx, p ->
+                val (nx, ny) = SnakesMotionPath.cellCenterNormalized(p)
+                animXList[idx].snapTo(nx)
+                animYList[idx].snapTo(ny)
+            }
+            prevPositions = state.positions
+            return@LaunchedEffect
+        }
+
+        val movedIdx = state.positions.indices.firstOrNull { oldPositions[it] != state.positions[it] }
+        // Snap any non-moving players directly if mismatched
+        state.positions.forEachIndexed { idx, p ->
+            if (idx != movedIdx) {
+                val (nx, ny) = SnakesMotionPath.cellCenterNormalized(p)
+                animXList[idx].snapTo(nx)
+                animYList[idx].snapTo(ny)
+            }
+        }
+        if (movedIdx != null) {
+            val startPos = oldPositions[movedIdx]
+            val waypoints = if (state.lastTrail.isNotEmpty() && state.lastTrail.last() == state.positions[movedIdx]) {
+                SnakesMotionPath.buildPathWaypointsNormalized(startPos, state.lastTrail)
+            } else {
+                val (nx, ny) = SnakesMotionPath.cellCenterNormalized(state.positions[movedIdx])
+                listOf(SnakesWaypoint(nx, ny, 260))
+            }
+            for (wp in waypoints) {
+                val easing = if (wp.segmentDurationMs >= 250) FastOutSlowInEasing else LinearEasing
+                coroutineScope {
+                    launch { animXList[movedIdx].animateTo(wp.xNorm, tween(wp.segmentDurationMs, easing = easing)) }
+                    launch { animYList[movedIdx].animateTo(wp.yNorm, tween(wp.segmentDurationMs, easing = easing)) }
+                }
+            }
+        }
+        prevPositions = state.positions
     }
 
     val activeColor = tokens.playerColors[
@@ -91,7 +238,6 @@ fun SnakesAndLaddersBoard(
             )
         }
 
-        // Standard 10x10 Zigzag 1..100 Board with Illustrated Wooden Ladders & Cartoon Snakes
         Surface(
             shape = RoundedCornerShape(tokens.cardCornerRadius + 2.dp),
             color = visual.boardInnerSurface,
@@ -103,7 +249,6 @@ fun SnakesAndLaddersBoard(
                 .testTag("snakes_board_canvas")
         ) {
             Box(modifier = Modifier.fillMaxSize().padding(5.dp)) {
-                // 10x10 Zigzag Cells (100 top-left, 1 bottom-left)
                 Column(modifier = Modifier.fillMaxSize()) {
                     for (rowFromTop in 0..9) {
                         val boardRow = 9 - rowFromTop
@@ -129,11 +274,13 @@ fun SnakesAndLaddersBoard(
                                         .background(bg)
                                         .border(0.5.dp, visual.boardFrame.copy(alpha = 0.25f))
                                 ) {
-                                    Text(
+                                    LtrText(
                                         text = "$cellNumber",
-                                        fontFamily = NunitoFontFamily,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = if (isGoal || isStart) FontWeight.Bold else FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = NunitoFontFamily,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = if (isGoal || isStart) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
                                         color = tokens.colorScheme.onBackground.copy(alpha = 0.85f),
                                         modifier = Modifier.align(Alignment.TopStart).padding(2.dp)
                                     )
@@ -152,75 +299,52 @@ fun SnakesAndLaddersBoard(
                     }
                 }
 
-                // Illustrated Wooden Ladders + Illustrated Cartoon Snakes + Animated Player Tokens
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     fun cellCenter(num: Int): Offset {
-                        val clamped = num.coerceIn(1, 100)
-                        val zero = clamped - 1
-                        val boardRow = zero / 10
-                        val rem = zero % 10
-                        val col = if (boardRow % 2 == 0) rem else (9 - rem)
-                        val rowFromTop = 9 - boardRow
-                        val cw = size.width / 10f
-                        val ch = size.height / 10f
-                        return Offset((col + 0.5f) * cw, (rowFromTop + 0.5f) * ch)
-                    }
-
-                    fun interpolatedCenter(posFloat: Float): Offset {
-                        if (posFloat <= 1f) return cellCenter(1)
-                        val floorNum = posFloat.toInt().coerceIn(1, 100)
-                        val ceilNum = (floorNum + 1).coerceIn(1, 100)
-                        val frac = posFloat - floorNum
-                        val a = cellCenter(floorNum)
-                        val b = cellCenter(ceilNum)
-                        return Offset(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac)
+                        val (nx, ny) = SnakesMotionPath.cellCenterNormalized(num)
+                        return Offset(nx * size.width, ny * size.height)
                     }
 
                     val cw = size.width / 10f
 
-                    // 1. Real Wooden Ladders (2 rails + perpendicular rungs + drop shadow)
+                    // 1. Real Wooden Ladders
                     SnakesAndLaddersRules.LADDERS.entries.forEach { (start, end) ->
-                        val pStart = cellCenter(start)
-                        val pEnd = cellCenter(end)
                         drawCartoonLadder(
-                            start = pStart,
-                            end = pEnd,
+                            start = cellCenter(start),
+                            end = cellCenter(end),
                             widthPx = cw * 0.42f,
                             woodColor = visual.ladderWood
                         )
                     }
 
-                    // 2. Real Illustrated Cartoon Snakes (curved body, spots, eyes, forked tongue, tapered tail)
+                    // 2. Real Illustrated Cartoon Snakes
                     SnakesAndLaddersRules.SNAKES.entries.forEachIndexed { idx, (headNum, tailNum) ->
-                        val headPt = cellCenter(headNum)
-                        val tailPt = cellCenter(tailNum)
                         val snakeColor = visual.snakePalette[idx % visual.snakePalette.size]
                         drawCartoonSnake(
-                            head = headPt,
-                            tail = tailPt,
+                            head = cellCenter(headNum),
+                            tail = cellCenter(tailNum),
                             cellSize = cw,
                             bodyColor = snakeColor,
                             curveSign = if (idx % 2 == 0) 1f else -1f
                         )
                     }
 
-                    // 3. Sculpted Player Tokens
+                    // 3. Path-Animated Sculpted Player Tokens
                     state.players.forEachIndexed { pIdx, p ->
-                        val pos = animatedPositions.getOrElse(pIdx) { state.positions[pIdx].toFloat() }
+                        val normX = animXList.getOrNull(pIdx)?.value
+                            ?: SnakesMotionPath.cellCenterNormalized(state.positions[pIdx]).first
+                        val normY = animYList.getOrNull(pIdx)?.value
+                            ?: SnakesMotionPath.cellCenterNormalized(state.positions[pIdx]).second
+
+                        val rawCenter = Offset(normX * size.width, normY * size.height)
+                        val sameCell = state.positions.indices.filter { state.positions[it] == state.positions[pIdx] }
+                        val rankInCell = sameCell.indexOf(pIdx).coerceAtLeast(0)
                         val baseCenter = if (state.positions[pIdx] == 0) {
-                            // Waiting right below cell 1
-                            val c1 = cellCenter(1)
-                            Offset(c1.x + (pIdx - 1) * cw * 0.14f, c1.y + cw * 0.24f)
-                        } else {
-                            // Slight fan offset if multiple players share same cell
-                            val sameCell = state.positions.indices.filter { state.positions[it] == state.positions[pIdx] }
-                            val rankInCell = sameCell.indexOf(pIdx).coerceAtLeast(0)
-                            val c = interpolatedCenter(pos)
-                            if (sameCell.size > 1) {
-                                val angle = (rankInCell * 2f * Math.PI.toFloat()) / sameCell.size
-                                Offset(c.x + cos(angle) * cw * 0.18f, c.y + sin(angle) * cw * 0.18f)
-                            } else c
-                        }
+                            Offset(rawCenter.x + rankInCell * cw * 0.16f, rawCenter.y)
+                        } else if (sameCell.size > 1) {
+                            val angle = (rankInCell * 2f * Math.PI.toFloat()) / sameCell.size
+                            Offset(rawCenter.x + cos(angle) * cw * 0.17f, rawCenter.y + sin(angle) * cw * 0.17f)
+                        } else rawCenter
 
                         val pCol = tokens.playerColors[p.colorIndex % tokens.playerColors.size]
                         val r = cw * 0.25f
@@ -240,7 +364,7 @@ fun SnakesAndLaddersBoard(
             }
         }
 
-        // Integrated 3D Dice + Roll Button
+        // Integrated 3D Dice + 3D Roll Button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -252,16 +376,17 @@ fun SnakesAndLaddersBoard(
                 enabled = canInteract && state.status == MatchStatus.IN_PROGRESS,
                 accentColor = activeColor,
                 size = 64.dp,
-                testTagName = "snakes_dice_3d",
+                testTagName = diceTestTag,
                 onRoll = { onAction(SnakesAndLaddersAction(state.currentPlayerIndex)) }
             )
 
-            Button(
+            BoardBox3DButton(
                 onClick = { onAction(SnakesAndLaddersAction(state.currentPlayerIndex)) },
                 enabled = canInteract && state.status == MatchStatus.IN_PROGRESS,
+                containerColor = activeColor,
+                contentColor = Color.White,
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp)
                     .testTag("snakes_roll_button")
             ) {
                 Icon(Icons.Default.Casino, contentDescription = null)
@@ -294,11 +419,9 @@ private fun DrawScope.drawCartoonLadder(
     val darkWood = lerp(woodColor, Color.Black, 0.28f)
     val lightWood = lerp(woodColor, Color.White, 0.24f)
 
-    // Soft shadow
     drawLine(Color.Black.copy(alpha = 0.16f), leftStart + Offset(3f, 4f), leftEnd + Offset(3f, 4f), strokeWidth = railStroke, cap = StrokeCap.Round)
     drawLine(Color.Black.copy(alpha = 0.16f), rightStart + Offset(3f, 4f), rightEnd + Offset(3f, 4f), strokeWidth = railStroke, cap = StrokeCap.Round)
 
-    // Rungs
     val rungCount = (len / (widthPx * 0.85f)).toInt().coerceIn(3, 10)
     for (i in 1 until rungCount) {
         val t = i.toFloat() / rungCount.toFloat()
@@ -308,7 +431,6 @@ private fun DrawScope.drawCartoonLadder(
         drawLine(lightWood, lPt, rPt, strokeWidth = railStroke * 0.45f, cap = StrokeCap.Round)
     }
 
-    // Parallel rails
     drawLine(darkWood, leftStart, leftEnd, strokeWidth = railStroke * 1.15f, cap = StrokeCap.Round)
     drawLine(woodColor, leftStart, leftEnd, strokeWidth = railStroke * 0.72f, cap = StrokeCap.Round)
     drawLine(darkWood, rightStart, rightEnd, strokeWidth = railStroke * 1.15f, cap = StrokeCap.Round)
@@ -341,11 +463,9 @@ private fun DrawScope.drawCartoonSnake(
     val darkOutline = lerp(bodyColor, Color.Black, 0.36f)
     val bellySpot = lerp(bodyColor, Color.White, 0.55f)
 
-    // Outer body border + glossy translucent body so cell numbers stay legible
     drawPath(path, color = darkOutline.copy(alpha = 0.85f), style = Stroke(width = bodyW + 3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     drawPath(path, color = bodyColor.copy(alpha = 0.86f), style = Stroke(width = bodyW, cap = StrokeCap.Round, join = StrokeJoin.Round))
 
-    // Cute spots along the snake spine
     val pm = PathMeasure()
     pm.setPath(path, false)
     val totalLen = pm.length
@@ -355,13 +475,10 @@ private fun DrawScope.drawCartoonSnake(
         drawCircle(color = bellySpot.copy(alpha = 0.78f), radius = bodyW * 0.22f, center = pos)
     }
 
-    // Tapered tail tip
     drawCircle(color = darkOutline, radius = bodyW * 0.24f, center = tail)
 
-    // Cartoon Snake Head with cute eyes & forked tongue
     val headR = bodyW * 0.72f
     val dirAngle = atan2(head.y - c1.y, head.x - c1.x)
-    // Forked tongue pointing slightly forward-outward from head
     val tongueTip = Offset(head.x + cos(dirAngle) * headR * 1.75f, head.y + sin(dirAngle) * headR * 1.75f)
     val forkL = Offset(tongueTip.x + cos(dirAngle + 0.5f) * headR * 0.45f, tongueTip.y + sin(dirAngle + 0.5f) * headR * 0.45f)
     val forkR = Offset(tongueTip.x + cos(dirAngle - 0.5f) * headR * 0.45f, tongueTip.y + sin(dirAngle - 0.5f) * headR * 0.45f)
@@ -372,7 +489,6 @@ private fun DrawScope.drawCartoonSnake(
     drawCircle(color = darkOutline, radius = headR + 1.8f, center = head)
     drawCircle(color = lerp(bodyColor, Color.White, 0.14f), radius = headR, center = head)
 
-    // Cartoon Eyes
     val perp = dirAngle + Math.PI.toFloat() / 2f
     val eyeOffsetFwd = headR * 0.22f
     val eyeSpread = headR * 0.42f

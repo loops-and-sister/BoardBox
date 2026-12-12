@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,8 +22,13 @@ import androidx.compose.ui.unit.dp
 import com.example.data.saved.SavedGameSortOrder
 import com.example.data.saved.SavedGameState
 import com.example.engine.core.GameId
+import com.example.ui.components.BoardBox3DButton
+import com.example.ui.components.BoardBox3DIconButton
+import com.example.ui.components.BoardBox3DOutlinedButton
 import com.example.ui.components.BoardBoxBackdrop
+import com.example.ui.components.LtrText
 import com.example.ui.components.PlayerAvatarBadge
+import com.example.ui.components.StatusBadgePill
 import com.example.ui.components.ThemeSurfaceCard
 import com.example.ui.components.formatDurationFa
 import com.example.ui.theme.LocalBoardBoxTokens
@@ -55,6 +61,18 @@ fun SavedGamesScreen(
         if (savedGames.isEmpty()) multiSelectMode = false
     }
 
+    BackHandler(enabled = multiSelectMode || pendingSingleDelete != null || pendingBatchDelete || pendingDeleteAll) {
+        when {
+            pendingSingleDelete != null -> pendingSingleDelete = null
+            pendingBatchDelete -> pendingBatchDelete = false
+            pendingDeleteAll -> pendingDeleteAll = false
+            multiSelectMode -> {
+                multiSelectMode = false
+                selectedIds = emptySet()
+            }
+        }
+    }
+
     BoardBoxBackdrop {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -68,15 +86,18 @@ fun SavedGamesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        IconButton(
+                        BoardBox3DIconButton(
                             onClick = onBack,
-                            modifier = Modifier.size(48.dp).testTag("saved_games_back_btn")
+                            contentDescription = "بازگشت",
+                            size = 48.dp,
+                            modifier = Modifier.testTag("saved_games_back_btn")
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                             Text(
                                 text = "بازی‌های ذخیره‌شده",
                                 style = MaterialTheme.typography.titleLarge,
@@ -89,21 +110,25 @@ fun SavedGamesScreen(
                             )
                         }
                         if (savedGames.isNotEmpty()) {
-                            IconButton(
+                            BoardBox3DIconButton(
                                 onClick = {
                                     multiSelectMode = !multiSelectMode
                                     if (!multiSelectMode) selectedIds = emptySet()
                                 },
-                                modifier = Modifier.size(48.dp).testTag("saved_games_multiselect_btn")
+                                contentDescription = if (multiSelectMode) "لغو انتخاب گروهی" else "انتخاب گروهی",
+                                size = 48.dp,
+                                modifier = Modifier.testTag("saved_games_multiselect_btn")
                             ) {
                                 Icon(
                                     imageVector = if (multiSelectMode) Icons.Default.Close else Icons.Default.Checklist,
                                     contentDescription = if (multiSelectMode) "لغو انتخاب گروهی" else "انتخاب گروهی"
                                 )
                             }
-                            IconButton(
+                            BoardBox3DIconButton(
                                 onClick = { pendingDeleteAll = true },
-                                modifier = Modifier.size(48.dp).testTag("saved_games_delete_all_btn")
+                                contentDescription = "حذف همه ذخیره‌ها",
+                                size = 48.dp,
+                                modifier = Modifier.testTag("saved_games_delete_all_btn")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteSweep,
@@ -134,9 +159,10 @@ fun SavedGamesScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
-                            Button(
+                            BoardBox3DButton(
                                 onClick = { pendingBatchDelete = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
                                 modifier = Modifier.testTag("saved_games_delete_selected_btn")
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -283,11 +309,11 @@ fun SavedGamesScreen(
                                             )
                                         }
                                         if (!multiSelectMode) {
-                                            IconButton(
+                                            BoardBox3DIconButton(
                                                 onClick = { pendingSingleDelete = saved },
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .testTag("delete_saved_${saved.saveId}")
+                                                contentDescription = "حذف ${saved.titleFa}",
+                                                size = 48.dp,
+                                                modifier = Modifier.testTag("delete_saved_${saved.saveId}")
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.DeleteOutline,
@@ -324,24 +350,15 @@ fun SavedGamesScreen(
                                         }
                                     }
 
-                                    // Progress & Metadata chips
+                                    // Progress & Metadata chips (non-interactive status pills)
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        AssistChip(
-                                            onClick = {},
-                                            label = { Text("نوبت: ${saved.currentTurnName}", style = MaterialTheme.typography.labelSmall) }
-                                        )
-                                        AssistChip(
-                                            onClick = {},
-                                            label = { Text(saved.progressLabelFa, style = MaterialTheme.typography.labelSmall) }
-                                        )
+                                        StatusBadgePill(text = "نوبت: ${saved.currentTurnName}")
+                                        StatusBadgePill(text = saved.progressLabelFa)
                                         if (saved.botDifficulty > 0) {
-                                            AssistChip(
-                                                onClick = {},
-                                                label = { Text("سطح بات ${saved.botDifficulty}", style = MaterialTheme.typography.labelSmall) }
-                                            )
+                                            StatusBadgePill(text = "سطح بات ${saved.botDifficulty}")
                                         }
                                     }
 
@@ -357,14 +374,21 @@ fun SavedGamesScreen(
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                            Text(
-                                                text = "ذخیره: ${formatTimestampLabel(saved.updatedAt)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    text = "ذخیره:",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                LtrText(
+                                                    text = formatTimestampLabel(saved.updatedAt),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = NunitoFontFamily),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                         if (!multiSelectMode) {
-                                            Button(
+                                            BoardBox3DButton(
                                                 onClick = { onResumeSaved(saved) },
                                                 modifier = Modifier
                                                     .heightIn(min = 48.dp)
@@ -391,19 +415,20 @@ fun SavedGamesScreen(
             title = { Text("حذف بازی ذخیره‌شده") },
             text = { Text("آیا از حذف این بازی ذخیره‌شده مطمئن هستید؟ این عملیات قابل بازگشت نیست.") },
             confirmButton = {
-                Button(
+                BoardBox3DButton(
                     onClick = {
                         onDeleteSaved(target.saveId)
                         pendingSingleDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
                     modifier = Modifier.testTag("confirm_delete_saved_btn")
                 ) {
                     Text("حذف")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingSingleDelete = null }) {
+                BoardBox3DOutlinedButton(onClick = { pendingSingleDelete = null }) {
                     Text("انصراف")
                 }
             },
@@ -417,21 +442,22 @@ fun SavedGamesScreen(
             title = { Text("حذف موارد انتخاب‌شده") },
             text = { Text("آیا از حذف ${selectedIds.size} بازی ذخیره‌شده انتخاب‌شده مطمئن هستید؟ این عملیات قابل بازگشت نیست.") },
             confirmButton = {
-                Button(
+                BoardBox3DButton(
                     onClick = {
                         onDeleteSelected(selectedIds)
                         selectedIds = emptySet()
                         multiSelectMode = false
                         pendingBatchDelete = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
                     modifier = Modifier.testTag("confirm_batch_delete_btn")
                 ) {
                     Text("حذف انتخاب‌شده‌ها")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingBatchDelete = false }) {
+                BoardBox3DOutlinedButton(onClick = { pendingBatchDelete = false }) {
                     Text("انصراف")
                 }
             }
@@ -444,19 +470,20 @@ fun SavedGamesScreen(
             title = { Text("پاک کردن همه ذخیره‌ها") },
             text = { Text("آیا مطمئن هستید که می‌خواهید تمام ${savedGames.size} بازی ذخیره‌شده را حذف کنید؟ این عملیات قابل بازگشت نیست.") },
             confirmButton = {
-                Button(
+                BoardBox3DButton(
                     onClick = {
                         onDeleteAll()
                         pendingDeleteAll = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
                     modifier = Modifier.testTag("confirm_delete_all_saved_btn")
                 ) {
                     Text("حذف همه")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteAll = false }) {
+                BoardBox3DOutlinedButton(onClick = { pendingDeleteAll = false }) {
                     Text("انصراف")
                 }
             },

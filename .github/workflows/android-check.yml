@@ -2,9 +2,9 @@ name: Android Checks
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, final-polish]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, final-polish]
   workflow_dispatch:
 
 permissions:

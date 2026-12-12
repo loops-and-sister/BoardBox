@@ -79,6 +79,7 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
 
     private var botJob: Job? = null
     private var timerJob: Job? = null
+    private var loadSaveJob: Job? = null
     private var matchRecordedForCurrentGame = false
 
     init {
@@ -207,9 +208,10 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
     fun resumeSavedGame(saved: SavedGameState) {
         botJob?.cancel()
         timerJob?.cancel()
+        loadSaveJob?.cancel()
         matchRecordedForCurrentGame = false
 
-        viewModelScope.launch {
+        loadSaveJob = viewModelScope.launch {
             when (val res = loadGameUseCase(saved.saveId)) {
                 is LoadGameResult.Success -> {
                     _activeMatch.value = ActiveMatchUiState(
@@ -512,9 +514,13 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
         val state = match.state
         if (state is MemoryMatchState && (state.peekPhase || state.flippedIndices.size == 2)) {
             if (state.flippedIndices.size == 2) {
+                val versionAtSchedule = state.stateVersion
                 botJob = viewModelScope.launch {
                     delay(950)
-                    dispatchPlayerAction(MemoryMatchAction.ResolveMismatch(state.currentPlayerIndex))
+                    val latest = _activeMatch.value ?: return@launch
+                    if (!latest.isPaused && latest.state.stateVersion == versionAtSchedule) {
+                        dispatchPlayerAction(MemoryMatchAction.ResolveMismatch(latest.state.currentPlayerIndex))
+                    }
                 }
             }
             return
@@ -524,7 +530,9 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
         if (!currentPlayer.isBot) return
 
         val bot = GameRegistry.bot<GameState, GameAction>(match.gameId) ?: return
-        _activeMatch.value = match.copy(isBotThinking = true)
+        _activeMatch.update { cur ->
+            if (cur != null && cur.state.stateVersion == state.stateVersion) cur.copy(isBotThinking = true) else cur
+        }
 
         botJob = viewModelScope.launch {
             val thinkingDelay = when {
@@ -537,7 +545,9 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
                 bot.chooseAction(state, currentPlayer.index, currentPlayer.botLevel)
             }
             val latest = _activeMatch.value ?: return@launch
-            if (latest.state.stateVersion != state.stateVersion || latest.state.status != MatchStatus.IN_PROGRESS) return@launch
+            if (latest.isPaused || latest.state.stateVersion != state.stateVersion || latest.state.status != MatchStatus.IN_PROGRESS) {
+                return@launch
+            }
             if (chosen != null) {
                 val engine: GameEngine<GameState, GameAction> = GameRegistry.engine(latest.gameId)
                 if (engine.rules.validate(latest.state, chosen) is ActionValidation.Valid) {
@@ -545,10 +555,10 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
                     playAudioForAction(chosen, latest.state, next)
                     updateMatchState(next)
                 } else {
-                    _activeMatch.value = latest.copy(isBotThinking = false)
+                    _activeMatch.update { cur -> cur?.copy(isBotThinking = false) }
                 }
             } else {
-                _activeMatch.value = latest.copy(isBotThinking = false)
+                _activeMatch.update { cur -> cur?.copy(isBotThinking = false) }
             }
         }
     }
@@ -558,27 +568,47 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
         timerJob = viewModelScope.launch {
             while (isActive) {
                 delay(1000L)
-                val cur = _activeMatch.value ?: break
-                if (cur.isPaused || cur.state.status != MatchStatus.IN_PROGRESS) continue
-
-                var nextState = cur.state
-                if (nextState is ChessState && nextState.clockEnabled && (!cur.isNetworkMatch || lobbyState.value.isHost)) {
-                    val isWhite = nextState.currentPlayerIndex == 0
-                    val nextW = if (isWhite) (nextState.whiteTimeMillis - 1000L).coerceAtLeast(0L) else nextState.whiteTimeMillis
-                    val nextB = if (!isWhite) (nextState.blackTimeMillis - 1000L).coerceAtLeast(0L) else nextState.blackTimeMillis
-                    nextState = nextState.copy(whiteTimeMillis = nextW, blackTimeMillis = nextB)
-                    if ((isWhite && nextW == 0L) || (!isWhite && nextB == 0L)) {
-                        val engine = GameRegistry.chessEngine
-                        nextState = engine.applyAction(
-                            nextState,
-                            ChessAction(nextState.currentPlayerIndex, 0, 0, timeoutFlag = true)
+                var finishedByTimeout: ActiveMatchUiState? = null
+                _activeMatch.update { cur ->
+                    if (cur == null || cur.isPaused || cur.state.status != MatchStatus.IN_PROGRESS) {
+                        cur
+                    } else {
+                        var nextState = cur.state
+                        if (nextState is ChessState && nextState.clockEnabled && (!cur.isNetworkMatch || lobbyState.value.isHost)) {
+                            val isWhite = nextState.currentPlayerIndex == 0
+                            val nextW = if (isWhite) (nextState.whiteTimeMillis - 1000L).coerceAtLeast(0L) else nextState.whiteTimeMillis
+                            val nextB = if (!isWhite) (nextState.blackTimeMillis - 1000L).coerceAtLeast(0L) else nextState.blackTimeMillis
+                            nextState = nextState.copy(whiteTimeMillis = nextW, blackTimeMillis = nextB)
+                            if ((isWhite && nextW == 0L) || (!isWhite && nextB == 0L)) {
+                                nextState = GameRegistry.chessEngine.applyAction(
+                                    nextState,
+                                    ChessAction(nextState.currentPlayerIndex, 0, 0, timeoutFlag = true)
+                                )
+                            }
+                        }
+                        val nextMatch = cur.copy(
+                            state = nextState,
+                            elapsedMillis = cur.elapsedMillis + 1000L
                         )
+                        if (nextState.status == MatchStatus.FINISHED) {
+                            finishedByTimeout = nextMatch
+                        }
+                        nextMatch
                     }
                 }
-                _activeMatch.value = cur.copy(
-                    state = nextState,
-                    elapsedMillis = cur.elapsedMillis + 1000L
-                )
+                val finished = finishedByTimeout
+                if (finished != null) {
+                    if (finished.isNetworkMatch && lobbyState.value.isHost) {
+                        localNetwork.hostUpdateAndBroadcastState(finished.state)
+                    }
+                    soundEngine.play(SoundCue.WIN)
+                    if (!matchRecordedForCurrentGame) {
+                        matchRecordedForCurrentGame = true
+                        recordFinishedMatch(finished)
+                    }
+                    break
+                }
+                if (_activeMatch.value == null) break
             }
         }
     }
@@ -618,7 +648,7 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
     }
 
     // --- Local Multiplayer Room Actions ---
-    fun createNetworkRoom(
+    suspend fun createNetworkRoom(
         gameId: GameId,
         themeId: BoardThemeId,
         maxPlayers: Int,
@@ -630,25 +660,24 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
         transport: ConnectionTransport
     ): RoomCodeValidation {
         val prefs = preferences.value
-        var validation: RoomCodeValidation = RoomCodeValidation.Invalid("خطا")
-        runBlocking {
-            val avatarB64 = if (prefs.shareAvatarInMultiplayer) {
+        val avatarB64 = withContext(Dispatchers.IO) {
+            if (prefs.shareAvatarInMultiplayer) {
                 settingsRepo.getCompressedAvatarBase64(prefs.avatarPath)
             } else null
-            validation = localNetwork.createRoom(
-                hostName = prefs.playerName,
-                hostAvatarBase64 = avatarB64,
-                gameId = gameId,
-                themeId = themeId,
-                maxPlayers = maxPlayers,
-                botCount = botCount,
-                botDifficulty = botDifficulty,
-                customCodeOrNull = customCode,
-                roomPin = roomPin,
-                matchConfig = baseConfig,
-                transport = transport
-            )
         }
+        val validation = localNetwork.createRoom(
+            hostName = prefs.playerName,
+            hostAvatarBase64 = avatarB64,
+            gameId = gameId,
+            themeId = themeId,
+            maxPlayers = maxPlayers,
+            botCount = botCount,
+            botDifficulty = botDifficulty,
+            customCodeOrNull = customCode,
+            roomPin = roomPin,
+            matchConfig = baseConfig,
+            transport = transport
+        )
         if (validation is RoomCodeValidation.Valid) {
             soundEngine.play(SoundCue.TURN_CHANGE)
         }
@@ -744,11 +773,21 @@ class BoardBoxViewModel(application: Application) : AndroidViewModel(application
     private fun playAudioForAction(action: GameAction, prev: GameState, next: GameState) {
         when (action) {
             is LudoAction.RollDice, is SnakesAndLaddersAction -> soundEngine.play(SoundCue.DICE_ROLL)
+            is LudoAction.MoveToken -> {
+                val captured = prev is LudoState && next is LudoState && prev.tokens.indices.any { p ->
+                    p != action.playerIndex && prev.tokens[p].count { it == -1 } < next.tokens[p].count { it == -1 }
+                }
+                soundEngine.play(if (captured) SoundCue.CAPTURE else SoundCue.MOVE)
+            }
             is ChessAction -> {
-                val cap = prev is ChessState && prev.board[action.to] != null
+                val cap = next is ChessState && next.moveHistory.lastOrNull()?.notation?.contains("x") == true
                 soundEngine.play(if (cap) SoundCue.CAPTURE else SoundCue.MOVE)
             }
             is CheckersAction -> soundEngine.play(if (action.isCapture) SoundCue.CAPTURE else SoundCue.MOVE)
+            is DotsAndBoxesAction -> {
+                val scored = prev is DotsAndBoxesState && next is DotsAndBoxesState && next.scores.sum() > prev.scores.sum()
+                soundEngine.play(if (scored) SoundCue.CAPTURE else SoundCue.MOVE)
+            }
             else -> soundEngine.play(SoundCue.MOVE)
         }
     }

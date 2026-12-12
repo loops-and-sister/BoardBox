@@ -6,6 +6,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.example.engine.core.GameId
+import com.example.ui.screens.SUPPORT_APPRECIATION_TEXT_FA
 import com.example.ui.screens.SUPPORT_DEVELOPER_URL
 import com.example.ui.screens.SupportDeveloperScreen
 import com.example.ui.screens.ThemesScreen
@@ -64,9 +65,13 @@ class BoardBoxRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onAllNodesWithText("حمایت از سازنده")[0].assertIsDisplayed()
-        composeTestRule.onNodeWithText("حمایت مالی از سازنده").assertIsDisplayed()
+        composeTestRule.onNodeWithText(SUPPORT_APPRECIATION_TEXT_FA).assertIsDisplayed()
+        composeTestRule.onNodeWithText("اهدای هدیه داوطلبانه").assertIsDisplayed()
         composeTestRule.onNodeWithTag("support_url_text").assertTextEquals(SUPPORT_DEVELOPER_URL)
         composeTestRule.onNodeWithTag("support_donate_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("support_copy_url_button").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("لینک رسمی قدردانی در حافظه کپی شد.").performScrollTo().assertIsDisplayed()
     }
 
     @Test

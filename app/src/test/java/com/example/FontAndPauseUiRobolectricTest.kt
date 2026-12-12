@@ -69,15 +69,17 @@ class FontAndPauseUiRobolectricTest {
     @Test
     fun bundled_persian_and_english_font_resources_load_cleanly_offline() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val titleTf = ResourcesCompat.getFont(context, R.font.baloo_bhaijaan_2)
+        val titleTf = ResourcesCompat.getFont(context, R.font.digi_craft_ultra_black)
+        val displayAltTf = ResourcesCompat.getFont(context, R.font.baloo_bhaijaan_2)
         val bodyTf = ResourcesCompat.getFont(context, R.font.vazirmatn)
         val numTf = ResourcesCompat.getFont(context, R.font.nunito)
 
-        assertNotNull("Baloo Bhaijaan 2 font must load locally", titleTf)
+        assertNotNull("Digi Craft Ultra Black font must load locally", titleTf)
+        assertNotNull("Baloo Bhaijaan 2 font must load locally", displayAltTf)
         assertNotNull("Vazirmatn font must load locally", bodyTf)
         assertNotNull("Nunito font must load locally", numTf)
 
-        assertEquals(BalooBhaijaan2FontFamily, BoardBoxTypography.headlineLarge.fontFamily)
+        assertEquals(DigiCraftUltraBlackFontFamily, BoardBoxTypography.headlineLarge.fontFamily)
         assertEquals(VazirmatnFontFamily, BoardBoxTypography.bodyLarge.fontFamily)
         assertEquals(VazirmatnFontFamily, BoardBoxTypography.labelLarge.fontFamily)
         assertTrue(BoardBoxTypography.bodyLarge.lineHeight > BoardBoxTypography.bodyLarge.fontSize)

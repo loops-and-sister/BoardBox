@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -31,15 +32,14 @@ import com.example.data.MatchHistoryEntity
 import com.example.data.UserPreferences
 import com.example.engine.core.*
 import com.example.engine.games.LightConnectLevels
-import com.example.ui.components.BoardBoxBackdrop
-import com.example.ui.components.BoardBoxTopBar
-import com.example.ui.components.ThemeSurfaceCard
+import com.example.ui.components.*
 import com.example.ui.theme.LocalBoardBoxTokens
 import com.example.ui.theme.NunitoFontFamily
 import kotlin.math.roundToInt
 
 private enum class SlotRole { HUMAN, BOT, NONE }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MatchSetupScreen(
     initialGameId: GameId,
@@ -55,7 +55,7 @@ fun MatchSetupScreen(
     val def = GameRegistry.definition(selectedGameId)
     val gameOpts = prefs.optionsFor(selectedGameId)
 
-    // Slot roles (Image 8 pattern: Human | Computer | None per color row)
+    // Slot roles (Human | Computer | None per row)
     var slotRoles by remember(selectedGameId, soloMode) {
         mutableStateOf(
             List(4) { idx ->
@@ -121,7 +121,7 @@ fun MatchSetupScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
-                // Playful Sky-Cloud Accent Header (harmonized across all light themes, Reference Image 8)
+                // Playful Sky-Cloud Accent Header
                 item {
                     PlayfulBannerHeader(
                         titleFa = def.titleFa,
@@ -150,7 +150,7 @@ fun MatchSetupScreen(
                     }
                 }
 
-                // Light Connect Level Picker (Reference Image 4)
+                // Light Connect Level Picker
                 if (selectedGameId == GameId.LIGHT_CONNECT) {
                     item {
                         ThemeSurfaceCard {
@@ -175,8 +175,9 @@ fun MatchSetupScreen(
                                             Surface(
                                                 modifier = Modifier
                                                     .weight(1f)
+                                                    .heightIn(min = 52.dp)
                                                     .clip(RoundedCornerShape(14.dp))
-                                                    .clickable { lightConnectLevel = lvl.levelNumber }
+                                                    .clickable(role = Role.Button) { lightConnectLevel = lvl.levelNumber }
                                                     .testTag("light_level_${lvl.levelNumber}"),
                                                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                                 shape = RoundedCornerShape(14.dp)
@@ -189,9 +190,9 @@ fun MatchSetupScreen(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                     ) {
-                                                        Text(
+                                                        LtrText(
                                                             text = "${lvl.levelNumber}",
-                                                            fontFamily = NunitoFontFamily,
+                                                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = NunitoFontFamily),
                                                             fontWeight = FontWeight.Bold,
                                                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                                         )
@@ -204,10 +205,9 @@ fun MatchSetupScreen(
                                                             )
                                                         }
                                                     }
-                                                    Text(
+                                                    LtrText(
                                                         text = "${lvl.gridSize}x${lvl.gridSize}",
-                                                        fontFamily = NunitoFontFamily,
-                                                        style = MaterialTheme.typography.labelSmall,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = NunitoFontFamily),
                                                         color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                     if (best != null) {
@@ -227,7 +227,7 @@ fun MatchSetupScreen(
                     }
                 }
 
-                // Player Selection Rows (Reference Image 8: Color badge + Human | Computer | None pills)
+                // Player Selection Rows
                 if (def.maxPlayers > 1) {
                     item {
                         ThemeSurfaceCard {
@@ -248,14 +248,17 @@ fun MatchSetupScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            // Color Token Badge (tap to cycle color)
+                                            // Color Token Badge (tap to cycle color, 48dp accessible touch target)
                                             Box(
                                                 modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .size(48.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
                                                     .background(Color.White)
-                                                    .border(2.dp, color, RoundedCornerShape(10.dp))
-                                                    .clickable {
+                                                    .border(2.dp, color, RoundedCornerShape(12.dp))
+                                                    .clickable(
+                                                        role = Role.Button,
+                                                        onClickLabel = "تغییر رنگ بازیکن ${slotIdx + 1}"
+                                                    ) {
                                                         playerColors = playerColors.toMutableList().apply {
                                                             this[slotIdx] = (this[slotIdx] + 1) % tokens.playerColors.size
                                                         }
@@ -264,7 +267,7 @@ fun MatchSetupScreen(
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(22.dp)
+                                                        .size(24.dp)
                                                         .clip(CircleShape)
                                                         .background(color)
                                                 )
@@ -275,33 +278,39 @@ fun MatchSetupScreen(
                                                 modifier = Modifier.weight(1f),
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                RolePillButton(
+                                                BoardBox3DPillButton(
                                                     label = "انسان",
                                                     selected = role == SlotRole.HUMAN,
+                                                    onClick = {
+                                                        slotRoles = slotRoles.toMutableList().apply { this[slotIdx] = SlotRole.HUMAN }
+                                                    },
                                                     enabled = true,
-                                                    accent = MaterialTheme.colorScheme.error,
+                                                    selectedContainerColor = MaterialTheme.colorScheme.error,
+                                                    selectedContentColor = Color.White,
                                                     modifier = Modifier.weight(1f).testTag("slot_${slotIdx}_human")
-                                                ) {
-                                                    slotRoles = slotRoles.toMutableList().apply { this[slotIdx] = SlotRole.HUMAN }
-                                                }
-                                                RolePillButton(
+                                                )
+                                                BoardBox3DPillButton(
                                                     label = "کامپیوتر",
                                                     selected = role == SlotRole.BOT,
-                                                    enabled = def.supportsBots && slotIdx > 0, // slot 0 stays human anchor or adjustable
-                                                    accent = MaterialTheme.colorScheme.error,
+                                                    onClick = {
+                                                        slotRoles = slotRoles.toMutableList().apply { this[slotIdx] = SlotRole.BOT }
+                                                    },
+                                                    enabled = def.supportsBots && slotIdx > 0,
+                                                    selectedContainerColor = MaterialTheme.colorScheme.error,
+                                                    selectedContentColor = Color.White,
                                                     modifier = Modifier.weight(1f).testTag("slot_${slotIdx}_bot")
-                                                ) {
-                                                    slotRoles = slotRoles.toMutableList().apply { this[slotIdx] = SlotRole.BOT }
-                                                }
-                                                RolePillButton(
+                                                )
+                                                BoardBox3DPillButton(
                                                     label = "خالی",
                                                     selected = role == SlotRole.NONE,
+                                                    onClick = {
+                                                        slotRoles = slotRoles.toMutableList().apply { this[slotIdx] = SlotRole.NONE }
+                                                    },
                                                     enabled = !isMandatory,
-                                                    accent = MaterialTheme.colorScheme.error,
+                                                    selectedContainerColor = MaterialTheme.colorScheme.error,
+                                                    selectedContentColor = Color.White,
                                                     modifier = Modifier.weight(1f).testTag("slot_${slotIdx}_none")
-                                                ) {
-                                                    slotRoles = slotRoles.toMutableList().apply { this[slotIdx] = SlotRole.NONE }
-                                                }
+                                                )
                                             }
                                         }
 
@@ -323,7 +332,7 @@ fun MatchSetupScreen(
                     }
                 }
 
-                // Match Settings Card (Reference Image 9: < Difficulty > + Play As + Yes/No Rules)
+                // Match Settings Card
                 if ((hasBot && def.maxBotLevels > 0) ||
                     selectedGameId in setOf(
                         GameId.CHECKERS, GameId.CHESS, GameId.DOTS_AND_BOXES,
@@ -349,9 +358,11 @@ fun MatchSetupScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            FilledTonalIconButton(
+                                            BoardBox3DIconButton(
                                                 onClick = { botDifficulty = (botDifficulty - 1).coerceAtLeast(1) },
-                                                modifier = Modifier.size(38.dp).testTag("bot_diff_minus")
+                                                contentDescription = "کاهش سختی",
+                                                enabled = botDifficulty > 1,
+                                                modifier = Modifier.testTag("bot_diff_minus")
                                             ) {
                                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "کاهش سختی")
                                             }
@@ -359,56 +370,59 @@ fun MatchSetupScreen(
                                                 color = MaterialTheme.colorScheme.primaryContainer,
                                                 shape = RoundedCornerShape(10.dp)
                                             ) {
-                                                Text(
+                                                LtrText(
                                                     text = "$botDifficulty / ${def.maxBotLevels}",
-                                                    fontFamily = NunitoFontFamily,
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = NunitoFontFamily),
                                                     fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                                 )
                                             }
-                                            FilledTonalIconButton(
+                                            BoardBox3DIconButton(
                                                 onClick = { botDifficulty = (botDifficulty + 1).coerceAtMost(def.maxBotLevels) },
-                                                modifier = Modifier.size(38.dp).testTag("bot_diff_plus")
+                                                contentDescription = "افزایش سختی",
+                                                enabled = botDifficulty < def.maxBotLevels,
+                                                modifier = Modifier.testTag("bot_diff_plus")
                                             ) {
                                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "افزایش سختی")
                                             }
                                         }
                                     }
 
-                                    // Play As side selector for 2P vs Computer (Reference Image 9)
+                                    // Play As side selector for 2P vs Computer
                                     if (def.maxPlayers == 2 && activeSlotIndices.size == 2 && slotRoles.count { it == SlotRole.HUMAN } == 1) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text("بازی در نقش", style = MaterialTheme.typography.titleSmall)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                YesNoPillButton(
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                BoardBox3DPillButton(
                                                     label = when (selectedGameId) {
                                                         GameId.CHESS -> "سفید (شروع)"
                                                         GameId.REVERSI -> "مشکی (شروع)"
                                                         else -> "نفر اول"
                                                     },
                                                     selected = humanPlaysFirst,
+                                                    onClick = { humanPlaysFirst = true },
                                                     modifier = Modifier.testTag("play_as_first")
-                                                ) { humanPlaysFirst = true }
-                                                YesNoPillButton(
+                                                )
+                                                BoardBox3DPillButton(
                                                     label = when (selectedGameId) {
                                                         GameId.CHESS -> "سیاه (دوم)"
                                                         GameId.REVERSI -> "سفید (دوم)"
                                                         else -> "نفر دوم"
                                                     },
                                                     selected = !humanPlaysFirst,
+                                                    onClick = { humanPlaysFirst = false },
                                                     modifier = Modifier.testTag("play_as_second")
-                                                ) { humanPlaysFirst = false }
+                                                )
                                             }
                                         }
                                     }
                                 }
 
-                                // Game-specific inline settings (Reference Image 9 Yes/No pills)
+                                // Game-specific inline settings
                                 when (selectedGameId) {
                                     GameId.CHECKERS -> {
                                         Row(
@@ -416,10 +430,10 @@ fun MatchSetupScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text("خوردن اجباری", style = MaterialTheme.typography.bodyMedium)
+                                            Text("خوردن اجباری", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                YesNoPillButton("بله", checkersForcedCaptures) { checkersForcedCaptures = true }
-                                                YesNoPillButton("خیر", !checkersForcedCaptures) { checkersForcedCaptures = false }
+                                                BoardBox3DPillButton("بله", checkersForcedCaptures, onClick = { checkersForcedCaptures = true })
+                                                BoardBox3DPillButton("خیر", !checkersForcedCaptures, onClick = { checkersForcedCaptures = false })
                                             }
                                         }
                                         Row(
@@ -427,10 +441,10 @@ fun MatchSetupScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text("قانون تساوی ۴۰ حرکت", style = MaterialTheme.typography.bodyMedium)
+                                            Text("قانون تساوی ۴۰ حرکت", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                YesNoPillButton("بله", checkersAllowDraws) { checkersAllowDraws = true }
-                                                YesNoPillButton("خیر", !checkersAllowDraws) { checkersAllowDraws = false }
+                                                BoardBox3DPillButton("بله", checkersAllowDraws, onClick = { checkersAllowDraws = true })
+                                                BoardBox3DPillButton("خیر", !checkersAllowDraws, onClick = { checkersAllowDraws = false })
                                             }
                                         }
                                     }
@@ -440,16 +454,19 @@ fun MatchSetupScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text("عدد دقیق خانه ۱۰۰", style = MaterialTheme.typography.bodyMedium)
+                                            Text("عدد دقیق خانه ۱۰۰", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                YesNoPillButton("بله", snakesExactFinish) { snakesExactFinish = true }
-                                                YesNoPillButton("خیر", !snakesExactFinish) { snakesExactFinish = false }
+                                                BoardBox3DPillButton("بله", snakesExactFinish, onClick = { snakesExactFinish = true })
+                                                BoardBox3DPillButton("خیر", !snakesExactFinish, onClick = { snakesExactFinish = false })
                                             }
                                         }
                                     }
                                     GameId.DOTS_AND_BOXES -> {
                                         Text("اندازه صفحه نقطه و خط", style = MaterialTheme.typography.labelLarge)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                             listOf(3 to "۳×۳", 4 to "۴×۴", 5 to "۵×۵").forEach { (sz, lbl) ->
                                                 FilterChip(selected = boardSize == sz, onClick = { boardSize = sz }, label = { Text(lbl) })
                                             }
@@ -457,7 +474,10 @@ fun MatchSetupScreen(
                                     }
                                     GameId.MEMORY_MATCH -> {
                                         Text("تعداد کارت‌های بازی حافظه", style = MaterialTheme.typography.labelLarge)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                             listOf(4 to "۱۶ کارت", 5 to "۲۰ کارت", 6 to "۲۴ کارت").forEach { (sz, lbl) ->
                                                 FilterChip(selected = boardSize == sz, onClick = { boardSize = sz }, label = { Text(lbl) })
                                             }
@@ -465,7 +485,10 @@ fun MatchSetupScreen(
                                     }
                                     GameId.CHESS -> {
                                         Text("ساعت شطرنج اختیاری", style = MaterialTheme.typography.labelLarge)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                             listOf(
                                                 Triple(0, 0, "بدون ساعت"),
                                                 Triple(180, 2, "۳+۲"),
@@ -482,7 +505,10 @@ fun MatchSetupScreen(
                                     }
                                     GameId.ROCK_PAPER_SCISSORS -> {
                                         Text("تعداد دورهای مسابقه", style = MaterialTheme.typography.labelLarge)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                             listOf(3, 5, 7, 9).forEach { r ->
                                                 FilterChip(selected = rpsRounds == r, onClick = { rpsRounds = r }, label = { Text("$r دور") })
                                             }
@@ -495,13 +521,13 @@ fun MatchSetupScreen(
                     }
                 }
 
-                // Dual Action Row: Start + Game Options Settings (Reference Image 8)
+                // Dual Action Row: Start + Game Options Settings
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Button(
+                        BoardBox3DButton(
                             onClick = {
                                 val builtPlayers = buildMatchPlayers(
                                     def = def,
@@ -530,38 +556,35 @@ fun MatchSetupScreen(
                             },
                             modifier = Modifier
                                 .weight(1.3f)
-                                .height(54.dp)
                                 .testTag("start_match_button")
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("شروع", style = MaterialTheme.typography.titleMedium)
                         }
 
-                        FilledTonalButton(
+                        BoardBox3DTonalButton(
                             onClick = { onOpenGameOptions(selectedGameId) },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(54.dp)
                                 .testTag("open_game_options_button")
                         ) {
-                            Icon(Icons.Default.Settings, contentDescription = null)
+                            Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("تنظیمات", style = MaterialTheme.typography.titleSmall)
                         }
                     }
                 }
 
-                // Real Win Statistics Table (Reference Image 8)
+                // Accurate Win Statistics Table derived directly from matchHistory
                 item {
                     WinStatisticsTable(
                         gameId = selectedGameId,
-                        history = matchHistory,
-                        playerColors = tokens.playerColors
+                        history = matchHistory
                     )
                 }
 
-                // Playful bottom floral meadow decorative footer (Reference Image 8)
+                // Bottom floral meadow decorative footer
                 item {
                     MeadowFooterDecoration()
                 }
@@ -618,123 +641,87 @@ private fun buildMatchPlayers(
 }
 
 @Composable
-private fun RolePillButton(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val bg = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        selected -> accent
-        else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-    val fg = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-        selected -> Color.White
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    Box(
-        modifier = modifier
-            .height(42.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun YesNoPillButton(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(10.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-        )
-    }
-}
-
-@Composable
 private fun WinStatisticsTable(
     gameId: GameId,
-    history: List<MatchHistoryEntity>,
-    playerColors: List<Color>
+    history: List<MatchHistoryEntity>
 ) {
+    val def = GameRegistry.definition(gameId)
     val filtered = remember(gameId, history) { history.filter { it.gameId == gameId.id } }
+    val totalGames = filtered.size
     val humanWins = filtered.count { it.isLocalHumanWin && !it.isDraw }
-    val computerWins = filtered.count { !it.isLocalHumanWin && !it.isDraw }
+    val opponentWins = filtered.count { !it.isLocalHumanWin && !it.isDraw }
     val draws = filtered.count { it.isDraw }
+    val winRate = if (totalGames > 0) ((humanWins * 100f) / totalGames).roundToInt() else 0
 
     ThemeSurfaceCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(14.dp)
                 .testTag("win_statistics_table"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "آمار برد (${GameRegistry.definition(gameId).titleFa})",
+                text = "آمار ثبت‌شده (${def.titleFa})",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            if (totalGames == 0) {
                 Text(
-                    text = "انسان: $humanWins",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = NunitoFontFamily,
-                    fontWeight = FontWeight.Bold
+                    text = "هنوز مسابقه‌ای برای این بازی ثبت نشده است.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
-                Text(
-                    text = "کامپیوتر: $computerWins",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = NunitoFontFamily,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "مساوی: $draws",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = NunitoFontFamily,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (GameRegistry.definition(gameId).maxPlayers > 1) {
-                val colorNames = listOf("قرمز", "آبی", "سبز", "زرد")
+            } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    val slotCount = GameRegistry.definition(gameId).maxPlayers.coerceAtMost(4)
-                    for (i in 0 until slotCount) {
-                        val c = playerColors[i % playerColors.size]
-                        val count = if (i == 0) humanWins else if (i == 1) computerWins else 0
+                    StatCell(label = "انسان", value = "$humanWins", color = MaterialTheme.colorScheme.primary)
+                    if (def.maxPlayers > 1) {
+                        StatCell(label = "حریف/بات", value = "$opponentWins", color = MaterialTheme.colorScheme.secondary)
+                        StatCell(label = "مساوی", value = "$draws", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    StatCell(label = "نرخ برد", value = "$winRate%", color = MaterialTheme.colorScheme.tertiary)
+                }
+                val lastWinner = filtered.firstOrNull()?.winnerName
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "کل بازی‌ها: $totalGames",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!lastWinner.isNullOrBlank()) {
                         Text(
-                            text = "${colorNames[i]}: $count",
+                            text = "آخرین نتیجه: $lastWinner",
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = c
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StatCell(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LtrText(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(fontFamily = NunitoFontFamily),
+            fontWeight = FontWeight.ExtraBold,
+            color = color
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

@@ -1,5 +1,7 @@
 package com.example.ui.boards
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -28,55 +30,128 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.data.GameOptionsConfig
 import com.example.engine.core.GameAction
 import com.example.engine.core.GameId
 import com.example.engine.core.MatchStatus
 import com.example.engine.games.*
+import com.example.ui.components.BoardBox3DButton
+import com.example.ui.components.BoardBox3DTonalButton
 import com.example.ui.components.Dice3D
 import com.example.ui.theme.LocalBoardBoxTokens
 import com.example.ui.theme.LocalReduceMotion
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val LUDO_LOOP_COORDS: List<Pair<Int, Int>> = listOf(
-    6 to 1, 6 to 2, 6 to 3, 6 to 4, 6 to 5,
-    5 to 6, 4 to 6, 3 to 6, 2 to 6, 1 to 6, 0 to 6,
-    0 to 7, 0 to 8,
-    1 to 8, 2 to 8, 3 to 8, 4 to 8, 5 to 8,
-    6 to 9, 6 to 10, 6 to 11, 6 to 12, 6 to 13, 6 to 14,
-    7 to 14, 8 to 14,
-    8 to 13, 8 to 12, 8 to 11, 8 to 10, 8 to 9,
-    9 to 8, 10 to 8, 11 to 8, 12 to 8, 13 to 8, 14 to 8,
-    14 to 7, 14 to 6,
-    13 to 6, 12 to 6, 11 to 6, 10 to 6, 9 to 6,
-    8 to 5, 8 to 4, 8 to 3, 8 to 2, 8 to 1, 8 to 0,
-    7 to 0, 6 to 0
-)
+object LudoMotionPath {
+    val LOOP_COORDS: List<Pair<Int, Int>> = listOf(
+        6 to 1, 6 to 2, 6 to 3, 6 to 4, 6 to 5,
+        5 to 6, 4 to 6, 3 to 6, 2 to 6, 1 to 6, 0 to 6,
+        0 to 7, 0 to 8,
+        1 to 8, 2 to 8, 3 to 8, 4 to 8, 5 to 8,
+        6 to 9, 6 to 10, 6 to 11, 6 to 12, 6 to 13, 6 to 14,
+        7 to 14, 8 to 14,
+        8 to 13, 8 to 12, 8 to 11, 8 to 10, 8 to 9,
+        9 to 8, 10 to 8, 11 to 8, 12 to 8, 13 to 8, 14 to 8,
+        14 to 7, 14 to 6,
+        13 to 6, 12 to 6, 11 to 6, 10 to 6, 9 to 6,
+        8 to 5, 8 to 4, 8 to 3, 8 to 2, 8 to 1, 8 to 0,
+        7 to 0, 6 to 0
+    )
 
-private fun ludoHomeColumnCoord(slotColorIdx: Int, stepInHome: Int): Pair<Int, Int> {
-    val offset = stepInHome - 50
-    return when (slotColorIdx) {
-        0 -> 7 to offset
-        1 -> offset to 7
-        2 -> 7 to (14 - offset)
-        else -> (14 - offset) to 7
+    val YARD_SPOTS: List<List<Pair<Int, Int>>> = listOf(
+        listOf(1 to 1, 1 to 4, 4 to 1, 4 to 4),
+        listOf(1 to 10, 1 to 13, 4 to 10, 4 to 13),
+        listOf(10 to 10, 10 to 13, 13 to 10, 13 to 13),
+        listOf(10 to 1, 10 to 4, 13 to 1, 13 to 4)
+    )
+
+    val CENTER_SPOTS: List<Pair<Int, Int>> = listOf(
+        7 to 6, 6 to 7, 7 to 8, 8 to 7
+    )
+
+    fun slotIdx(playerCount: Int, playerIndex: Int): Int =
+        if (playerCount == 2 && playerIndex == 1) 2 else playerIndex.coerceIn(0, 3)
+
+    fun homeColumnCoord(slotColorIdx: Int, stepInHome: Int): Pair<Int, Int> {
+        val offset = stepInHome - 50
+        return when (slotColorIdx) {
+            0 -> 7 to offset
+            1 -> offset to 7
+            2 -> 7 to (14 - offset)
+            else -> (14 - offset) to 7
+        }
+    }
+
+    fun cellCoordForProgress(
+        playerCount: Int,
+        playerIndex: Int,
+        tokenIndex: Int,
+        progress: Int
+    ): Pair<Float, Float> {
+        val slot = slotIdx(playerCount, playerIndex)
+        val (r, c) = when {
+            progress < 0 -> YARD_SPOTS[slot][tokenIndex.coerceIn(0, 3)]
+            progress in 0..50 -> {
+                val gIdx = LudoRules.toGlobalTrackIndex(playerCount, playerIndex, progress)
+                if (gIdx != null) LOOP_COORDS[gIdx] else YARD_SPOTS[slot][0]
+            }
+            progress in 51..55 -> homeColumnCoord(slot, progress)
+            else -> CENTER_SPOTS[slot]
+        }
+        return r.toFloat() to c.toFloat()
+    }
+
+    /**
+     * Generates sequential square-by-square waypoints for display-only animation:
+     * - Leaving yard (-1 -> 0..): yard -> start square (and any steps)
+     * - Normal track/home steps: each intermediate square one by one
+     * - Captured token (from >= 0 -> -1): smoothly retraces back to its home yard spot
+     */
+    fun computeStepWaypoints(
+        playerCount: Int,
+        playerIndex: Int,
+        tokenIndex: Int,
+        fromProgress: Int,
+        toProgress: Int
+    ): List<Pair<Float, Float>> {
+        if (fromProgress == toProgress) {
+            return listOf(cellCoordForProgress(playerCount, playerIndex, tokenIndex, toProgress))
+        }
+        return when {
+            fromProgress == -1 && toProgress >= 0 -> {
+                (0..toProgress).map { cellCoordForProgress(playerCount, playerIndex, tokenIndex, it) }
+            }
+            fromProgress >= 0 && toProgress > fromProgress -> {
+                ((fromProgress + 1)..toProgress).map { cellCoordForProgress(playerCount, playerIndex, tokenIndex, it) }
+            }
+            toProgress == -1 && fromProgress >= 0 -> {
+                val returnSteps = ((fromProgress - 1) downTo 0).map {
+                    cellCoordForProgress(playerCount, playerIndex, tokenIndex, it)
+                }
+                returnSteps + cellCoordForProgress(playerCount, playerIndex, tokenIndex, -1)
+            }
+            else -> listOf(cellCoordForProgress(playerCount, playerIndex, tokenIndex, toProgress))
+        }
     }
 }
-
-private fun ludoSlotIdx(playerCount: Int, playerIndex: Int): Int =
-    if (playerCount == 2 && playerIndex == 1) 2 else playerIndex
 
 @Composable
 fun LudoBoard(
     state: LudoState,
     canInteract: Boolean,
     options: GameOptionsConfig = GameOptionsConfig(),
+    diceTestTag: String = "ludo_dice_3d",
     onAction: (GameAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -108,6 +183,20 @@ fun LudoBoard(
         state.players[state.currentPlayerIndex].colorIndex % tokens.playerColors.size
     ]
 
+    // Group resting tokens by board square so stacked pieces fan out cleanly
+    val playerCount = state.players.size
+    val groupedByTargetCoord = remember(state.tokens, playerCount) {
+        val map = mutableMapOf<Pair<Int, Int>, MutableList<Pair<Int, Int>>>()
+        state.tokens.forEachIndexed { pIdx, list ->
+            list.forEachIndexed { tIdx, prog ->
+                val (fr, fc) = LudoMotionPath.cellCoordForProgress(playerCount, pIdx, tIdx, prog)
+                val key = fr.toInt() to fc.toInt()
+                map.getOrPut(key) { mutableListOf() }.add(pIdx to tIdx)
+            }
+        }
+        map
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -127,7 +216,6 @@ fun LudoBoard(
             )
         }
 
-        // Completely Redesigned Fantasy Ludo Board
         Surface(
             shape = RoundedCornerShape(tokens.cardCornerRadius + 2.dp),
             color = visual.boardInnerSurface,
@@ -138,13 +226,16 @@ fun LudoBoard(
                 .aspectRatio(1f)
                 .testTag("ludo_board_canvas")
         ) {
-            Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-                // Vector-illustrated track, yards, pedestals, star tiles, and central crown goal
+            BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                val boardMin = minOf(maxWidth, maxHeight)
+                val cellDp = boardMin / 15f
+                val density = LocalDensity.current
+
+                // 1. Static vector track, yards, pedestals, star tiles, and central plaza
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val cell = size.minDimension / 15f
                     val pCols = tokens.playerColors
 
-                    // Draw outer cell grid & track
                     for (r in 0..14) {
                         for (c in 0..14) {
                             val inYard = (r in 0..5 && c in 0..5) ||
@@ -181,7 +272,7 @@ fun LudoBoard(
                                 style = Stroke(width = 1.2f)
                             )
 
-                            val trackIdx = LUDO_LOOP_COORDS.indexOf(r to c)
+                            val trackIdx = LudoMotionPath.LOOP_COORDS.indexOf(r to c)
                             if (trackIdx in LudoRules.SAFE_TRACK_INDICES) {
                                 drawLudoStar(
                                     center = Offset((c + 0.5f) * cell, (r + 0.5f) * cell),
@@ -192,7 +283,6 @@ fun LudoBoard(
                         }
                     }
 
-                    // 4 Fantasy Courtyard Enclosures (Yards)
                     val yardSpecs = listOf(
                         Triple(0, 0, pCols[0]),
                         Triple(0, 9, pCols[1]),
@@ -220,7 +310,6 @@ fun LudoBoard(
                             cornerRadius = CornerRadius(cell * 0.7f, cell * 0.7f),
                             style = Stroke(width = 2.5f)
                         )
-                        // Cream inner medallion tray
                         val pad = cell * 0.78f
                         drawRoundRect(
                             color = Color(0xFFFFFCF6),
@@ -230,14 +319,7 @@ fun LudoBoard(
                         )
                     }
 
-                    // 4 Yard Pedestal circles
-                    val yardSpots = listOf(
-                        listOf(1 to 1, 1 to 4, 4 to 1, 4 to 4),
-                        listOf(1 to 10, 1 to 13, 4 to 10, 4 to 13),
-                        listOf(10 to 10, 10 to 13, 13 to 10, 13 to 13),
-                        listOf(10 to 1, 10 to 4, 13 to 1, 13 to 4)
-                    )
-                    yardSpots.forEachIndexed { idx, list ->
+                    LudoMotionPath.YARD_SPOTS.forEachIndexed { idx, list ->
                         val c = pCols[idx]
                         list.forEach { (r, col) ->
                             val center = Offset((col + 0.5f) * cell, (r + 0.5f) * cell)
@@ -246,7 +328,6 @@ fun LudoBoard(
                         }
                     }
 
-                    // Central 3x3 Goal Plaza (4 colored finish triangles + center crown star)
                     val cx = 7.5f * cell
                     val cy = 7.5f * cell
                     val leftX = 6f * cell
@@ -274,25 +355,114 @@ fun LudoBoard(
                     drawLudoStar(Offset(cx, cy), cell * 0.38f, tokens.glowAccent)
                 }
 
-                // Sculpted Interactive Tokens Overlay aligned to 15x15 cells
-                Column(modifier = Modifier.fillMaxSize()) {
-                    for (r in 0..14) {
-                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            for (c in 0..14) {
+                // 2. Single-pass animated overlay (renders ONLY the 8 or 16 player tokens instead of 225 grid cells)
+                state.tokens.forEachIndexed { pIdx, list ->
+                    val pColor = tokens.playerColors[state.players[pIdx].colorIndex % tokens.playerColors.size]
+                    list.forEachIndexed { tIdx, targetProg ->
+                        key(pIdx, tIdx) {
+                            val targetCoord = remember(playerCount, pIdx, tIdx, targetProg) {
+                                LudoMotionPath.cellCoordForProgress(playerCount, pIdx, tIdx, targetProg)
+                            }
+                            var prevProgress by remember { mutableIntStateOf(targetProg) }
+                            val animRow = remember { Animatable(targetCoord.first) }
+                            val animCol = remember { Animatable(targetCoord.second) }
+
+                            LaunchedEffect(targetProg, state.moveCount, reduceMotion) {
+                                val prev = prevProgress
+                                if (reduceMotion || state.moveCount == 0 || prev == targetProg) {
+                                    animRow.snapTo(targetCoord.first)
+                                    animCol.snapTo(targetCoord.second)
+                                } else {
+                                    val waypoints = LudoMotionPath.computeStepWaypoints(
+                                        playerCount = playerCount,
+                                        playerIndex = pIdx,
+                                        tokenIndex = tIdx,
+                                        fromProgress = prev,
+                                        toProgress = targetProg
+                                    )
+                                    val perStepMs = when {
+                                        waypoints.size > 12 -> 18
+                                        waypoints.size > 4 -> 75
+                                        else -> 115
+                                    }
+                                    for ((wr, wc) in waypoints) {
+                                        coroutineScope {
+                                            launch { animRow.animateTo(wr, tween(perStepMs, easing = LinearEasing)) }
+                                            launch { animCol.animateTo(wc, tween(perStepMs, easing = LinearEasing)) }
+                                        }
+                                    }
+                                }
+                                prevProgress = targetProg
+                            }
+
+                            val discreteKey = targetCoord.first.toInt() to targetCoord.second.toInt()
+                            val stack = groupedByTargetCoord[discreteKey].orEmpty()
+                            val isAtRest = abs(animRow.value - targetCoord.first) < 0.08f &&
+                                abs(animCol.value - targetCoord.second) < 0.08f
+                            val rank = stack.indexOf(pIdx to tIdx).coerceAtLeast(0)
+                            val fanFraction = if (isAtRest && stack.size > 1) {
+                                val angle = (rank * 2f * Math.PI.toFloat()) / stack.size.toFloat()
+                                Offset(cos(angle) * 0.22f, sin(angle) * 0.22f)
+                            } else Offset.Zero
+
+                            val isCurrentMovable = canInteract && pIdx == state.currentPlayerIndex && tIdx in movableTokens
+                            val tokenDp = if (isAtRest && stack.size > 1) cellDp * 0.82f else cellDp * 0.94f
+                            val hitDp = maxOf(cellDp, 28.dp)
+                            val centerX = cellDp * (animCol.value + 0.5f + fanFraction.x)
+                            val centerY = cellDp * (animRow.value + 0.5f + fanFraction.y)
+
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = centerX - hitDp / 2f, y = centerY - hitDp / 2f)
+                                    .size(hitDp)
+                                    .zIndex(if (isCurrentMovable) 3f else 1f)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = isCurrentMovable) {
+                                        onAction(LudoAction.MoveToken(state.currentPlayerIndex, tIdx))
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Box(
-                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    modifier = Modifier
+                                        .size(tokenDp)
+                                        .clip(CircleShape)
+                                        .then(
+                                            if (isCurrentMovable) {
+                                                Modifier.border(2.2.dp, Color(0xFFFFD644).copy(alpha = pulseAlpha), CircleShape)
+                                            } else Modifier
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    LudoCellTokensOverlay(
-                                        r = r,
-                                        c = c,
-                                        state = state,
-                                        canInteract = canInteract,
-                                        movableTokens = movableTokens,
-                                        pulseAlpha = pulseAlpha,
-                                        onSelectToken = { tIdx ->
-                                            onAction(LudoAction.MoveToken(state.currentPlayerIndex, tIdx))
-                                        }
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val radius = size.minDimension * 0.43f
+                                        val c = Offset(size.width / 2f, size.height / 2f)
+                                        drawCircle(
+                                            color = Color.Black.copy(alpha = 0.24f),
+                                            radius = radius,
+                                            center = Offset(c.x, c.y + radius * 0.16f)
+                                        )
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(lerp(pColor, Color.White, 0.42f), pColor, lerp(pColor, Color.Black, 0.25f)),
+                                                center = Offset(c.x - radius * 0.25f, c.y - radius * 0.25f),
+                                                radius = radius * 1.4f
+                                            ),
+                                            radius = radius,
+                                            center = c
+                                        )
+                                        drawCircle(color = Color.White, radius = radius, center = c, style = Stroke(width = 1.8f))
+                                        drawCircle(
+                                            color = Color.White.copy(alpha = 0.35f),
+                                            radius = radius * 0.36f,
+                                            center = Offset(c.x - radius * 0.15f, c.y - radius * 0.15f)
+                                        )
+                                    }
+                                    val fontPx = with(density) { (tokenDp * 0.42f).toSp() }
+                                    Text(
+                                        text = "${tIdx + 1}",
+                                        fontSize = fontPx,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
                                     )
                                 }
                             }
@@ -302,7 +472,7 @@ fun LudoBoard(
             }
         }
 
-        // Integrated 3D Cube Dice + Roll Button
+        // Integrated 3D Cube Dice + 3D Roll Button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -314,16 +484,17 @@ fun LudoBoard(
                 enabled = canInteract && state.awaitingRoll && state.status == MatchStatus.IN_PROGRESS,
                 accentColor = activeColor,
                 size = 64.dp,
-                testTagName = "ludo_dice_3d",
+                testTagName = diceTestTag,
                 onRoll = { onAction(LudoAction.RollDice(state.currentPlayerIndex)) }
             )
 
-            Button(
+            BoardBox3DButton(
                 onClick = { onAction(LudoAction.RollDice(state.currentPlayerIndex)) },
                 enabled = canInteract && state.awaitingRoll && state.status == MatchStatus.IN_PROGRESS,
+                containerColor = activeColor,
+                contentColor = Color.White,
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp)
                     .testTag("ludo_roll_button")
             ) {
                 Icon(Icons.Default.Casino, contentDescription = null)
@@ -341,8 +512,9 @@ fun LudoBoard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 for (tIdx in movableTokens.sorted()) {
-                    FilledTonalButton(
+                    BoardBox3DTonalButton(
                         onClick = { onAction(LudoAction.MoveToken(state.currentPlayerIndex, tIdx)) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f).testTag("ludo_token_btn_$tIdx")
                     ) {
                         Box(
@@ -369,92 +541,4 @@ private fun DrawScope.drawLudoStar(center: Offset, outerR: Float, color: Color) 
     }
     path.close()
     drawPath(path, color = color)
-}
-
-@Composable
-private fun LudoCellTokensOverlay(
-    r: Int,
-    c: Int,
-    state: LudoState,
-    canInteract: Boolean,
-    movableTokens: Set<Int>,
-    pulseAlpha: Float,
-    onSelectToken: (Int) -> Unit
-) {
-    val tokens = LocalBoardBoxTokens.current
-    val yardSpots = listOf(
-        listOf(1 to 1, 1 to 4, 4 to 1, 4 to 4),
-        listOf(1 to 10, 1 to 13, 4 to 10, 4 to 13),
-        listOf(10 to 10, 10 to 13, 13 to 10, 13 to 13),
-        listOf(10 to 1, 10 to 4, 13 to 1, 13 to 4)
-    )
-    val centerSpots = listOf(7 to 6, 6 to 7, 7 to 8, 8 to 7)
-
-    val matching = mutableListOf<Pair<Int, Int>>()
-    state.tokens.forEachIndexed { pIdx, list ->
-        val slot = ludoSlotIdx(state.players.size, pIdx)
-        list.forEachIndexed { tIdx, prog ->
-            val coord = when {
-                prog == -1 -> yardSpots[slot][tIdx]
-                prog in 0..50 -> {
-                    val globalIdx = LudoRules.toGlobalTrackIndex(state.players.size, pIdx, prog)
-                    if (globalIdx != null) LUDO_LOOP_COORDS[globalIdx] else (-1 to -1)
-                }
-                prog in 51..55 -> ludoHomeColumnCoord(slot, prog)
-                else -> centerSpots[slot]
-            }
-            if (coord == r to c) matching.add(pIdx to tIdx)
-        }
-    }
-    if (matching.isEmpty()) return
-
-    val activeMatch = matching.firstOrNull { (p, t) ->
-        p == state.currentPlayerIndex && t in movableTokens
-    } ?: matching.first()
-    val (pIdx, tIdx) = activeMatch
-    val isCurrentMovable = canInteract && pIdx == state.currentPlayerIndex && tIdx in movableTokens
-    val color = tokens.playerColors[state.players[pIdx].colorIndex % tokens.playerColors.size]
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize(0.92f)
-            .clip(CircleShape)
-            .then(
-                if (isCurrentMovable) {
-                    Modifier.border(2.2.dp, Color(0xFFFFD644).copy(alpha = pulseAlpha), CircleShape)
-                } else Modifier
-            )
-            .clickable(enabled = isCurrentMovable) { onSelectToken(tIdx) },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = size.minDimension * 0.42f
-            val center = Offset(size.width / 2f, size.height / 2f)
-            // Soft bottom drop shadow
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.22f),
-                radius = radius,
-                center = Offset(center.x, center.y + radius * 0.16f)
-            )
-            // Main 3D sculpted pawn body
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(lerp(color, Color.White, 0.42f), color, lerp(color, Color.Black, 0.25f)),
-                    center = Offset(center.x - radius * 0.25f, center.y - radius * 0.25f),
-                    radius = radius * 1.4f
-                ),
-                radius = radius,
-                center = center
-            )
-            drawCircle(color = Color.White, radius = radius, center = center, style = Stroke(width = 1.8f))
-            // Inner glossy cap
-            drawCircle(color = Color.White.copy(alpha = 0.35f), radius = radius * 0.36f, center = Offset(center.x - radius * 0.15f, center.y - radius * 0.15f))
-        }
-        Text(
-            text = if (matching.size > 1) "×${matching.size}" else "${tIdx + 1}",
-            fontSize = 8.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
-    }
 }

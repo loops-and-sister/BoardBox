@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -32,6 +33,7 @@ import com.example.network.*
 import com.example.ui.components.*
 import com.example.ui.theme.BoardThemeId
 import com.example.ui.theme.NunitoFontFamily
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -90,19 +92,19 @@ fun MultiplayerHubScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(
+                                BoardBox3DButton(
                                     onClick = onCreateRoom,
-                                    modifier = Modifier.weight(1f).height(52.dp).testTag("hub_create_room_btn")
+                                    modifier = Modifier.weight(1f).testTag("hub_create_room_btn")
                                 ) {
-                                    Icon(Icons.Default.AddCircle, contentDescription = null)
+                                    Icon(Icons.Default.AddCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("ایجاد اتاق")
                                 }
-                                OutlinedButton(
+                                BoardBox3DOutlinedButton(
                                     onClick = onJoinRoom,
-                                    modifier = Modifier.weight(1f).height(52.dp).testTag("hub_join_room_btn")
+                                    modifier = Modifier.weight(1f).testTag("hub_join_room_btn")
                                 ) {
-                                    Icon(Icons.Default.Login, contentDescription = null)
+                                    Icon(Icons.Default.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("ورود با کد")
                                 }
@@ -127,7 +129,7 @@ fun MultiplayerHubScreen(
                     }
                 }
 
-                // Wi-Fi Direct Direct Connection Panel
+                // Wi-Fi Direct Connection Panel
                 item {
                     ThemeSurfaceCard {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -144,15 +146,25 @@ fun MultiplayerHubScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (wifiDirectState.groupOwnerAddress != null) {
-                                Text(
-                                    text = "آدرس میزبان Wi-Fi Direct: ${wifiDirectState.groupOwnerAddress}",
-                                    fontFamily = NunitoFontFamily,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "آدرس میزبان Wi-Fi Direct:",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    LtrText(
+                                        text = wifiDirectState.groupOwnerAddress,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = NunitoFontFamily),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                FilledTonalButton(
+                                BoardBox3DTonalButton(
                                     onClick = {
                                         if (hasWifiPerm) onWifiDirectCreateGroup() else permLauncher.launch(requiredWifiPerm)
                                     },
@@ -160,7 +172,7 @@ fun MultiplayerHubScreen(
                                 ) {
                                     Text("ساخت گروه میزبان")
                                 }
-                                FilledTonalButton(
+                                BoardBox3DTonalButton(
                                     onClick = {
                                         if (hasWifiPerm) onWifiDirectDiscover() else permLauncher.launch(requiredWifiPerm)
                                     },
@@ -181,11 +193,11 @@ fun MultiplayerHubScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(peer.deviceName, style = MaterialTheme.typography.titleSmall)
                                             Text(peer.statusTextFa, style = MaterialTheme.typography.labelSmall)
                                         }
-                                        Button(onClick = { onWifiDirectConnectPeer(peer.deviceAddress) }) {
+                                        BoardBox3DButton(onClick = { onWifiDirectConnectPeer(peer.deviceAddress) }) {
                                             Text("اتصال")
                                         }
                                     }
@@ -199,12 +211,13 @@ fun MultiplayerHubScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CreateRoomScreen(
     defaultTheme: BoardThemeId,
     defaultBotLevel: Int,
     onBack: () -> Unit,
-    onCreateRoom: (
+    onCreateRoom: suspend (
         gameId: GameId,
         themeId: BoardThemeId,
         maxPlayers: Int,
@@ -220,7 +233,7 @@ fun CreateRoomScreen(
     val multiGames = remember { GameRegistry.definitions.filter { it.supportsLocalMultiplayer } }
     var selectedGame by remember { mutableStateOf(multiGames.first().id) }
     val def = GameRegistry.definition(selectedGame)
-    var selectedTheme by remember { mutableStateOf(defaultTheme) }
+    val selectedTheme by remember { mutableStateOf(defaultTheme) }
     var maxPlayers by remember(selectedGame) { mutableIntStateOf(def.maxPlayers.coerceAtMost(4)) }
     var botCount by remember(selectedGame) { mutableIntStateOf(0) }
     var botLevel by remember(selectedGame) {
@@ -231,6 +244,8 @@ fun CreateRoomScreen(
     var roomPin by remember { mutableStateOf("") }
     var transport by remember { mutableStateOf(ConnectionTransport.HOTSPOT_LAN) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var isCreating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     BoardBoxBackdrop {
         Scaffold(
@@ -274,7 +289,10 @@ fun CreateRoomScreen(
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("ظرفیت و بات‌ها", style = MaterialTheme.typography.titleMedium)
                             if (def.minPlayers < def.maxPlayers) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     for (n in def.minPlayers..def.maxPlayers) {
                                         FilterChip(
                                             selected = maxPlayers == n,
@@ -288,7 +306,10 @@ fun CreateRoomScreen(
                                 }
                             }
                             Text("تعداد بات کمکی: $botCount", style = MaterialTheme.typography.labelLarge)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 for (b in 0 until maxPlayers) {
                                     FilterChip(selected = botCount == b, onClick = { botCount = b }, label = { Text("$b بات") })
                                 }
@@ -310,7 +331,10 @@ fun CreateRoomScreen(
                     ThemeSurfaceCard {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("کد اختصاصی ورود به اتاق", style = MaterialTheme.typography.titleMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 FilterChip(
                                     selected = !useCustomCode,
                                     onClick = { useCustomCode = false; errorMsg = null },
@@ -339,7 +363,10 @@ fun CreateRoomScreen(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("room_pin_input")
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 ConnectionTransport.entries.forEach { t ->
                                     FilterChip(
                                         selected = transport == t,
@@ -356,33 +383,54 @@ fun CreateRoomScreen(
                 }
 
                 item {
-                    Button(
+                    BoardBox3DButton(
+                        enabled = !isCreating,
                         onClick = {
+                            if (isCreating) return@BoardBox3DButton
+                            isCreating = true
+                            errorMsg = null
                             val baseConfig = GameMatchConfig(
                                 gameId = selectedGame,
                                 players = listOf(GamePlayerConfig(0, "host", "میزبان"))
                             )
-                            val res = onCreateRoom(
-                                selectedGame,
-                                selectedTheme,
-                                maxPlayers,
-                                botCount,
-                                botLevel,
-                                if (useCustomCode) customCode else null,
-                                roomPin,
-                                baseConfig,
-                                transport
-                            )
-                            when (res) {
-                                is RoomCodeValidation.Valid -> onRoomCreatedNavigateLobby()
-                                is RoomCodeValidation.Invalid -> errorMsg = res.reasonFa
+                            scope.launch {
+                                val res = try {
+                                    onCreateRoom(
+                                        selectedGame,
+                                        selectedTheme,
+                                        maxPlayers,
+                                        botCount,
+                                        botLevel,
+                                        if (useCustomCode) customCode else null,
+                                        roomPin,
+                                        baseConfig,
+                                        transport
+                                    )
+                                } finally {
+                                    isCreating = false
+                                }
+                                when (res) {
+                                    is RoomCodeValidation.Valid -> onRoomCreatedNavigateLobby()
+                                    is RoomCodeValidation.Invalid -> errorMsg = res.reasonFa
+                                }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(54.dp).testTag("confirm_create_room_btn")
+                        modifier = Modifier.fillMaxWidth().testTag("confirm_create_room_btn")
                     ) {
-                        Icon(Icons.Default.WifiTethering, contentDescription = null)
+                        if (isCreating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Icon(Icons.Default.WifiTethering, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
                         Spacer(Modifier.width(8.dp))
-                        Text("ساخت اتاق و ورود به لابی", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (isCreating) "در حال ساخت اتاق..." else "ساخت اتاق و ورود به لابی",
+                            style = MaterialTheme.typography.titleMedium
+                        )
                     }
                 }
             }
@@ -451,15 +499,15 @@ fun JoinRoomScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(
+                                BoardBox3DButton(
                                     onClick = { onJoinByCode(codeInput, pinInput, manualIp.ifBlank { null }) },
-                                    modifier = Modifier.weight(1f).height(50.dp).testTag("join_room_submit_btn")
+                                    modifier = Modifier.weight(1f).testTag("join_room_submit_btn")
                                 ) {
                                     Text("درخواست ورود به اتاق")
                                 }
-                                OutlinedButton(
+                                BoardBox3DOutlinedButton(
                                     onClick = { onScanNetwork(codeInput.ifBlank { null }) },
-                                    modifier = Modifier.height(50.dp).testTag("scan_lan_rooms_btn")
+                                    modifier = Modifier.testTag("scan_lan_rooms_btn")
                                 ) {
                                     Icon(Icons.Default.Search, contentDescription = "جست‌وجو")
                                 }
@@ -491,14 +539,18 @@ fun JoinRoomScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text("${room.roomCode} • ${def.titleFa}", style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         "میزبان: ${room.hostName} (${room.currentPlayers}/${room.maxPlayers})",
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
-                                Text(room.hostIp, fontFamily = NunitoFontFamily, style = MaterialTheme.typography.labelMedium)
+                                LtrText(
+                                    text = room.hostIp,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = NunitoFontFamily),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
@@ -532,6 +584,15 @@ fun RoomLobbyScreen(
     var editedCode by remember(lobby.roomCode) { mutableStateOf(lobby.roomCode) }
     var codeEditError by remember { mutableStateOf<String?>(null) }
 
+    BackHandler {
+        when {
+            showChatSheet -> showChatSheet = false
+            showLargeCodeDialog -> showLargeCodeDialog = false
+            showEditCodeDialog -> showEditCodeDialog = false
+            else -> onLeaveRoom()
+        }
+    }
+
     LaunchedEffect(showChatSheet) {
         onSetChatOpen(showChatSheet)
     }
@@ -563,36 +624,49 @@ fun RoomLobbyScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("کد اختصاصی ورود به اتاق", style = MaterialTheme.typography.labelLarge)
-                            Text(
+                            LtrText(
                                 text = lobby.roomCode,
-                                fontFamily = NunitoFontFamily,
-                                fontSize = 30.sp,
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = NunitoFontFamily,
+                                    fontSize = 30.sp
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.testTag("lobby_room_code_text")
                             )
-                            Text(
-                                text = "آدرس شبکه: ${lobby.hostIp}:${lobby.tcpPort} • ${lobby.transport.titleFa}",
-                                fontFamily = NunitoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "شبکه (${lobby.transport.titleFa}):",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                LtrText(
+                                    text = "${lobby.hostIp}:${lobby.tcpPort}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = NunitoFontFamily),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                FilledTonalButton(
+                                BoardBox3DTonalButton(
                                     onClick = {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cm.setPrimaryClip(ClipData.newPlainText("RoomCode", lobby.roomCode))
                                     },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = Modifier.weight(1f).testTag("copy_room_code_btn")
                                 ) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("کپی")
                                 }
-                                FilledTonalButton(
+                                BoardBox3DTonalButton(
                                     onClick = {
                                         val share = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
@@ -600,14 +674,16 @@ fun RoomLobbyScreen(
                                         }
                                         context.startActivity(Intent.createChooser(share, "اشتراک‌گذاری کد اتاق"))
                                     },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("اشتراک")
                                 }
-                                FilledTonalButton(
+                                BoardBox3DTonalButton(
                                     onClick = { showLargeCodeDialog = true },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.ZoomOutMap, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -616,7 +692,9 @@ fun RoomLobbyScreen(
                                 }
                             }
                             if (lobby.isHost && !lobby.matchStarted) {
-                                TextButton(onClick = { showEditCodeDialog = true }) {
+                                BoardBox3DOutlinedButton(onClick = { showEditCodeDialog = true }) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Text("تغییر کد پیش از شروع بازی")
                                 }
                             }
@@ -646,10 +724,10 @@ fun RoomLobbyScreen(
                                     Text(req.playerName, style = MaterialTheme.typography.titleSmall)
                                     Text("درخواست ورود به اتاق", style = MaterialTheme.typography.bodySmall)
                                 }
-                                Button(onClick = { onApproveRequest(req.requestId) }) {
+                                BoardBox3DButton(onClick = { onApproveRequest(req.requestId) }) {
                                     Text("تأیید")
                                 }
-                                OutlinedButton(onClick = { onRejectRequest(req.requestId) }) {
+                                BoardBox3DOutlinedButton(onClick = { onRejectRequest(req.requestId) }) {
                                     Text("رد")
                                 }
                             }
@@ -689,19 +767,30 @@ fun RoomLobbyScreen(
                                     color = if (p.isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                                 )
                             }
-                            AssistChip(
-                                onClick = {},
-                                label = { Text(if (p.isReady) "آماده" else "در انتظار") }
+                            StatusBadgePill(
+                                text = if (p.isReady) "آماده" else "در انتظار",
+                                containerColor = if (p.isReady) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                contentColor = if (p.isReady) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                             if (lobby.isHost && !p.isHost && !p.isBot) {
-                                IconButton(
+                                BoardBox3DIconButton(
                                     onClick = { onKickPlayer(p.playerId) },
+                                    contentDescription = "اخراج ${p.name}",
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.testTag("kick_player_${p.playerId}")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.PersonRemove,
-                                        contentDescription = "اخراج ${p.name}",
-                                        tint = MaterialTheme.colorScheme.error
+                                        contentDescription = "اخراج ${p.name}"
                                     )
                                 }
                             }
@@ -712,9 +801,9 @@ fun RoomLobbyScreen(
                 // Actions
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilledTonalButton(
+                        BoardBox3DTonalButton(
                             onClick = { showChatSheet = true },
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("lobby_chat_btn")
+                            modifier = Modifier.fillMaxWidth().testTag("lobby_chat_btn")
                         ) {
                             BadgedBox(
                                 badge = {
@@ -729,10 +818,10 @@ fun RoomLobbyScreen(
                             Text("گفت‌وگوی محلی اتاق")
                         }
                         if (lobby.isHost) {
-                            Button(
+                            BoardBox3DButton(
                                 onClick = onStartMatch,
                                 enabled = lobby.players.size >= def.minPlayers,
-                                modifier = Modifier.fillMaxWidth().height(54.dp).testTag("lobby_start_match_btn")
+                                modifier = Modifier.fillMaxWidth().testTag("lobby_start_match_btn")
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
@@ -740,16 +829,18 @@ fun RoomLobbyScreen(
                             }
                         } else {
                             val meReady = lobby.players.firstOrNull { it.playerId == lobby.localPlayerId }?.isReady == true
-                            Button(
+                            BoardBox3DButton(
                                 onClick = onToggleReady,
-                                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("lobby_ready_btn")
+                                modifier = Modifier.fillMaxWidth().testTag("lobby_ready_btn")
                             ) {
                                 Text(if (meReady) "لغو آمادگی" else "اعلام آمادگی")
                             }
                         }
-                        OutlinedButton(
+                        BoardBox3DOutlinedButton(
                             onClick = onLeaveRoom,
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                            contentColor = MaterialTheme.colorScheme.error,
+                            borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(if (lobby.isHost) "بستن اتاق و خروج" else "خروج از اتاق")
                         }
@@ -773,17 +864,19 @@ fun RoomLobbyScreen(
             onDismissRequest = { showLargeCodeDialog = false },
             title = { Text("کد ورود اتاق") },
             text = {
-                Text(
+                LtrText(
                     text = lobby.roomCode,
-                    fontFamily = NunitoFontFamily,
-                    fontSize = 36.sp,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontFamily = NunitoFontFamily,
+                        fontSize = 36.sp
+                    ),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                Button(onClick = { showLargeCodeDialog = false }) { Text("بستن") }
+                BoardBox3DButton(onClick = { showLargeCodeDialog = false }) { Text("بستن") }
             }
         )
     }
@@ -804,7 +897,7 @@ fun RoomLobbyScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                BoardBox3DButton(onClick = {
                     when (val res = onUpdateRoomCode(editedCode)) {
                         is RoomCodeValidation.Valid -> showEditCodeDialog = false
                         is RoomCodeValidation.Invalid -> codeEditError = res.reasonFa
@@ -812,7 +905,7 @@ fun RoomLobbyScreen(
                 }) { Text("ذخیره") }
             },
             dismissButton = {
-                TextButton(onClick = { showEditCodeDialog = false }) { Text("انصراف") }
+                BoardBox3DOutlinedButton(onClick = { showEditCodeDialog = false }) { Text("انصراف") }
             }
         )
     }

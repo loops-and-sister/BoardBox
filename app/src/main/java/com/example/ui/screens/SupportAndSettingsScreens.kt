@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -26,34 +28,33 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.GameOptionsConfig
 import com.example.data.MatchHistoryEntity
 import com.example.data.UserPreferences
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.engine.core.GameId
 import com.example.engine.core.GameRegistry
-import com.example.engine.games.ChessColor
-import com.example.engine.games.ChessPiece
-import com.example.engine.games.ChessPieceType
-import com.example.ui.boards.ChessPieceArt
-import com.example.ui.components.BoardBoxBackdrop
-import com.example.ui.components.BoardBoxTopBar
-import com.example.ui.components.Dice3D
-import com.example.ui.components.ThemeSurfaceCard
-import com.example.ui.components.formatDurationFa
+import com.example.engine.core.GameState
+import com.example.engine.games.*
+import com.example.engine.training.TrainingExercises
+import com.example.engine.training.TrainingOutcome
+import com.example.ui.boards.*
+import com.example.ui.components.*
 import com.example.ui.theme.BoardThemeId
-import com.example.ui.theme.LocalBoardBoxTokens
 import com.example.ui.theme.NunitoFontFamily
 import com.example.ui.theme.toTokens
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
-import kotlin.random.Random
 
 const val SUPPORT_DEVELOPER_URL = "https://reymit.ir/echoshift"
+const val SUPPORT_APPRECIATION_TEXT_FA =
+    "این بازی حاصل زمان و تلاش سازنده است. در صورت تمایل، می‌توانید با اهدای هدیه‌ای داوطلبانه از زحمات سازنده قدردانی کنید. این حمایت صرفاً جنبه قدردانی دارد و به معنی تأمین هزینه توسعه یا ارائه امکانات و بازی‌های جدید نیست."
 
 @Composable
 fun SupportDeveloperScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var feedbackMsg by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(onBack = onBack)
 
     BoardBoxBackdrop {
         Scaffold(
@@ -61,7 +62,7 @@ fun SupportDeveloperScreen(onBack: () -> Unit) {
             topBar = {
                 BoardBoxTopBar(
                     titleFa = "حمایت از سازنده",
-                    subtitleFa = "Support the Developer",
+                    subtitleFa = "قدردانی داوطلبانه",
                     onBack = onBack
                 )
             }
@@ -103,7 +104,7 @@ fun SupportDeveloperScreen(onBack: () -> Unit) {
                         )
 
                         Text(
-                            text = "ساخت و توسعه این مجموعه بازی به زمان و تلاش زیادی نیاز دارد. اگر از بازی لذت می‌برید و تمایل دارید به ادامه توسعه، اضافه‌شدن بازی‌های جدید و بهبود امکانات کمک کنید، می‌توانید از طریق لینک زیر از سازنده حمایت کنید. حمایت شما کاملاً اختیاری است و به ادامه مستقل توسعه این برنامه کمک می‌کند.",
+                            text = SUPPORT_APPRECIATION_TEXT_FA,
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = TextAlign.Justify
                         )
@@ -113,19 +114,19 @@ fun SupportDeveloperScreen(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            LtrText(
                                 text = SUPPORT_DEVELOPER_URL,
-                                fontFamily = NunitoFontFamily,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = NunitoFontFamily),
                                 color = MaterialTheme.colorScheme.primary,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .padding(12.dp)
                                     .testTag("support_url_text")
                             )
                         }
 
-                        Button(
+                        BoardBox3DButton(
                             onClick = {
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_DEVELOPER_URL))
                                 val opened = runCatching {
@@ -136,20 +137,20 @@ fun SupportDeveloperScreen(onBack: () -> Unit) {
                                     feedbackMsg = "مرورگر مناسبی روی دستگاه یافت نشد. می‌توانید آدرس زیر را کپی کرده و در مرورگر باز کنید."
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(54.dp).testTag("support_donate_button")
+                            modifier = Modifier.fillMaxWidth().testTag("support_donate_button")
                         ) {
                             Icon(Icons.Default.OpenInBrowser, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("حمایت مالی از سازنده", style = MaterialTheme.typography.titleMedium)
+                            Text("اهدای هدیه داوطلبانه", style = MaterialTheme.typography.titleMedium)
                         }
 
-                        OutlinedButton(
+                        BoardBox3DOutlinedButton(
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("SupportURL", SUPPORT_DEVELOPER_URL))
-                                feedbackMsg = "لینک رسمی حمایت در حافظه کپی شد."
+                                feedbackMsg = "لینک رسمی قدردانی در حافظه کپی شد."
                             },
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("support_copy_url_button")
+                            modifier = Modifier.fillMaxWidth().testTag("support_copy_url_button")
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -177,6 +178,8 @@ fun ThemesScreen(
     onSelectTheme: (BoardThemeId) -> Unit,
     onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
+
     BoardBoxBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
@@ -210,7 +213,6 @@ fun ThemesScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Swatch Preview
                             Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
                                 previewTokens.playerColors.forEach { c ->
                                     Box(
@@ -228,10 +230,9 @@ fun ThemesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(theme.titleFa, style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        theme.titleEn,
-                                        fontFamily = NunitoFontFamily,
-                                        style = MaterialTheme.typography.labelSmall,
+                                    LtrText(
+                                        text = theme.titleEn,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = NunitoFontFamily),
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
@@ -263,6 +264,8 @@ fun TutorialScreen(
     var isPaused by remember(selectedGameId) { mutableStateOf(false) }
     val step = controller.steps[stepIndex]
 
+    BackHandler(onBack = onBack)
+
     BoardBoxBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
@@ -282,7 +285,6 @@ fun TutorialScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Game selector tabs
                 ScrollableTabRow(
                     selectedTabIndex = GameRegistry.definitions.indexOfFirst { it.id == selectedGameId }.coerceAtLeast(0),
                     containerColor = Color.Transparent,
@@ -351,30 +353,34 @@ fun TutorialScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
+                    BoardBox3DOutlinedButton(
                         onClick = { if (stepIndex > 0) stepIndex-- },
                         enabled = stepIndex > 0,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("قبلی")
                     }
-                    FilledTonalButton(
+                    BoardBox3DTonalButton(
                         onClick = { isPaused = !isPaused },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(if (isPaused) "ادامه" else "توقف")
                     }
-                    FilledTonalButton(
+                    BoardBox3DTonalButton(
                         onClick = { stepIndex = 0; isPaused = false },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("از ابتدا")
                     }
-                    Button(
+                    BoardBox3DButton(
                         onClick = { if (stepIndex < controller.steps.lastIndex) stepIndex++ else stepIndex = 0 },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(if (stepIndex < controller.steps.lastIndex) "بعدی" else "مرور مجدد")
+                        Text(if (stepIndex < controller.steps.lastIndex) "بعدی" else "مرور")
                     }
                 }
             }
@@ -382,21 +388,52 @@ fun TutorialScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InteractiveTutorialPracticeCard(
     gameId: GameId,
     isPaused: Boolean
 ) {
-    val tokens = LocalBoardBoxTokens.current
-    val visual = tokens.forGame(gameId)
-    var resetEpoch by remember(gameId) { mutableIntStateOf(0) }
+    val exercises = remember(gameId) { TrainingExercises.exercisesFor(gameId) }
+    var exerciseIndex by remember(gameId) { mutableIntStateOf(0) }
+    val exercise = exercises.getOrNull(exerciseIndex) ?: return
+
+    var resetEpoch by remember(gameId, exercise.id) { mutableIntStateOf(0) }
+    var trainingState by remember(gameId, exercise.id, resetEpoch) {
+        mutableStateOf(exercise.createInitialState())
+    }
+    var outcome by remember(gameId, exercise.id, resetEpoch) {
+        mutableStateOf<TrainingOutcome>(TrainingOutcome.Initial)
+    }
+    var showHint by remember(gameId, exercise.id, resetEpoch) { mutableStateOf(false) }
+    var autoResolveDelayMs by remember(gameId, exercise.id, resetEpoch) { mutableLongStateOf(0L) }
+    var completedIds by remember(gameId) { mutableStateOf(setOf<String>()) }
+
+    LaunchedEffect(trainingState, autoResolveDelayMs) {
+        val resolver = exercise.autoResolve
+        if (resolver != null && autoResolveDelayMs > 0L) {
+            delay(autoResolveDelayMs)
+            val resolved = resolver(trainingState)
+            if (resolved != null) {
+                trainingState = resolved
+            }
+            autoResolveDelayMs = 0L
+        }
+    }
+
+    val practiceOptions = remember {
+        GameOptionsConfig(
+            showLegalAndLastMoves = true,
+            showUndoButton = true
+        )
+    }
 
     ThemeSurfaceCard(
         modifier = Modifier.fillMaxWidth().testTag("tutorial_practice_card")
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -404,15 +441,46 @@ private fun InteractiveTutorialPracticeCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "تمرین تعاملی همین صفحه",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                TextButton(onClick = { resetEpoch++ }) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "تمرین تعاملی همین صفحه",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${completedIds.size} از ${exercises.size} تمرین تکمیل شده",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                BoardBox3DTonalButton(
+                    onClick = { resetEpoch++ },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("training_reset_btn")
+                ) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("شروع مجدد تمرین")
+                }
+            }
+
+            if (exercises.size > 1) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    exercises.forEachIndexed { idx, ex ->
+                        val isDone = ex.id in completedIds
+                        val label = if (isDone) "✓ تمرین ${idx + 1}" else "تمرین ${idx + 1}"
+                        BoardBox3DPillButton(
+                            label = label,
+                            selected = idx == exerciseIndex,
+                            onClick = { exerciseIndex = idx },
+                            selectedContainerColor = if (isDone) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("training_tab_${ex.id}")
+                        )
+                    }
                 }
             }
 
@@ -423,217 +491,195 @@ private fun InteractiveTutorialPracticeCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                when (gameId) {
-                    GameId.LUDO, GameId.SNAKES_AND_LADDERS -> {
-                        var diceVal by remember(gameId, resetEpoch) { mutableIntStateOf(1) }
-                        var rollTick by remember(gameId, resetEpoch) { mutableIntStateOf(0) }
-                        var pos by remember(gameId, resetEpoch) { mutableIntStateOf(1) }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Dice3D(
-                                value = diceVal,
-                                rollTrigger = rollTick,
-                                enabled = true,
-                                accentColor = MaterialTheme.colorScheme.primary,
-                                size = 72.dp,
-                                testTagName = "tutorial_dice_3d",
-                                onRoll = {
-                                    val r = Random.nextInt(1, 7)
-                                    diceVal = r
-                                    rollTick++
-                                    pos = if (gameId == GameId.SNAKES_AND_LADDERS && pos + r == 14) 28 else (pos + r).coerceAtMost(100)
-                                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = exercise.titleFa,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = exercise.objectiveFa,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (showHint) {
+                            Text(
+                                text = "راهنما: ${exercise.hintFa}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary
                             )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("روی تاس مکعبی سه‌بعدی بزنید!", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+
+                val canInteract = outcome !is TrainingOutcome.Completed && autoResolveDelayMs == 0L
+                val dispatchTrainingAction: (com.example.engine.core.GameAction) -> Unit = { action ->
+                    val eval = exercise.evaluateAction(trainingState, action)
+                    trainingState = eval.nextState
+                    outcome = eval.outcome
+                    autoResolveDelayMs = eval.autoResolveDelayMs
+                    if (eval.outcome is TrainingOutcome.Completed) {
+                        completedIds = completedIds + exercise.id
+                    }
+                }
+
+                when (val s = trainingState) {
+                    is DotsAndBoxesState -> DotsAndBoxesBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        options = practiceOptions,
+                        onAction = dispatchTrainingAction
+                    )
+                    is LudoState -> LudoBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        options = practiceOptions,
+                        diceTestTag = "tutorial_dice_3d",
+                        onAction = dispatchTrainingAction
+                    )
+                    is SnakesAndLaddersState -> SnakesAndLaddersBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        options = practiceOptions,
+                        diceTestTag = "tutorial_dice_3d",
+                        onAction = dispatchTrainingAction
+                    )
+                    is TicTacToeState -> TicTacToeBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        options = practiceOptions,
+                        onAction = dispatchTrainingAction
+                    )
+                    is ChessState -> ChessBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        options = practiceOptions,
+                        onAction = dispatchTrainingAction
+                    )
+                    is CheckersState -> CheckersBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        options = practiceOptions,
+                        onAction = dispatchTrainingAction
+                    )
+                    is ReversiState -> ReversiBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        options = practiceOptions,
+                        onAction = dispatchTrainingAction
+                    )
+                    is RockPaperScissorsState -> RockPaperScissorsBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        localPlayerIndex = 0,
+                        isNetworkMatch = false,
+                        options = practiceOptions,
+                        onAction = dispatchTrainingAction
+                    )
+                    is MemoryMatchState -> MemoryMatchBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        options = practiceOptions,
+                        onAction = dispatchTrainingAction
+                    )
+                    is LightConnectState -> LightConnectBoard(
+                        state = s,
+                        canInteract = canInteract,
+                        options = practiceOptions,
+                        onAction = dispatchTrainingAction,
+                        onSelectLevel = { targetLvl ->
+                            val nextIdx = (targetLvl - 1).coerceIn(0, exercises.lastIndex)
+                            exerciseIndex = nextIdx
+                        }
+                    )
+                }
+
+                when (val curOutcome = outcome) {
+                    TrainingOutcome.Initial -> Unit
+                    is TrainingOutcome.InProgress -> {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                            modifier = Modifier.fillMaxWidth().testTag("training_feedback_banner")
+                        ) {
+                            Text(
+                                text = curOutcome.messageFa,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                    is TrainingOutcome.Failed -> {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth().testTag("training_feedback_banner")
+                        ) {
+                            Text(
+                                text = curOutcome.reasonFa,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                    is TrainingOutcome.Completed -> {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth().testTag("training_feedback_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = "تکمیل شد",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                                 Text(
-                                    text = if (gameId == GameId.LUDO) {
-                                        if (diceVal == 6) "عدد ۶ آمد! می‌توانید مهره را وارد زمین کنید." else "عدد $diceVal: به اندازه $diceVal خانه حرکت می‌کنید."
-                                    } else {
-                                        "خانه تمرینی فعلی: $pos"
-                                    },
+                                    text = curOutcome.successFa,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
                     }
+                }
 
-                    GameId.TIC_TAC_TOE -> {
-                        var cells by remember(resetEpoch) { mutableStateOf(List(9) { -1 }) }
-                        var turn by remember(resetEpoch) { mutableIntStateOf(0) }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (r in 0 until 3) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    for (c in 0 until 3) {
-                                        val idx = r * 3 + c
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = visual.cellLight.copy(alpha = 0.85f),
-                                            modifier = Modifier
-                                                .size(50.dp)
-                                                .clickable {
-                                                    if (cells[idx] == -1) {
-                                                        val mut = cells.toMutableList()
-                                                        mut[idx] = turn
-                                                        cells = mut
-                                                        turn = 1 - turn
-                                                    }
-                                                }
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = when (cells[idx]) {
-                                                        0 -> "X"
-                                                        1 -> "O"
-                                                        else -> ""
-                                                    },
-                                                    style = MaterialTheme.typography.titleLarge,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (cells[idx] == 0) tokens.playerColors[0] else tokens.playerColors[1]
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BoardBox3DOutlinedButton(
+                        onClick = { showHint = !showHint },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f).testTag("training_hint_btn")
+                    ) {
+                        Icon(Icons.Default.Lightbulb, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (showHint) "بستن راهنما" else "راهنما")
                     }
 
-                    GameId.CHESS -> {
-                        var knightPos by remember(resetEpoch) { mutableStateOf(1 to 0) }
-                        Text("اسب می‌تواند به خانه‌های L شکل (سبز) بپرد؛ روی یک خانه سبز بزنید:", style = MaterialTheme.typography.bodySmall)
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            for (r in 0 until 4) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    for (c in 0 until 4) {
-                                        val dr = kotlin.math.abs(r - knightPos.first)
-                                        val dc = kotlin.math.abs(c - knightPos.second)
-                                        val isLegal = (dr == 2 && dc == 1) || (dr == 1 && dc == 2)
-                                        val isKnight = r == knightPos.first && c == knightPos.second
-                                        val bg = when {
-                                            isLegal -> tokens.colorScheme.secondary.copy(alpha = 0.45f)
-                                            (r + c) % 2 == 0 -> visual.cellLight
-                                            else -> visual.cellDark
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .background(bg, RoundedCornerShape(6.dp))
-                                                .clickable(enabled = isLegal) { knightPos = r to c },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (isKnight) {
-                                                ChessPieceArt(
-                                                    piece = ChessPiece(ChessColor.WHITE, ChessPieceType.KNIGHT),
-                                                    visualTokens = visual,
-                                                    modifier = Modifier.padding(4.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    GameId.MEMORY_MATCH -> {
-                        val labels = remember(resetEpoch) { listOf("ستاره", "ماه", "ستاره", "ماه") }
-                        var revealed by remember(resetEpoch) { mutableStateOf(setOf<Int>()) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            labels.forEachIndexed { idx, label ->
-                                val open = idx in revealed
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (open) MaterialTheme.colorScheme.primaryContainer else visual.cardBackPrimary,
-                                    modifier = Modifier
-                                        .size(width = 64.dp, height = 74.dp)
-                                        .clickable { revealed = revealed + idx }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = if (open) label else "؟",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (open) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    GameId.ROCK_PAPER_SCISSORS -> {
-                        var picked by remember(resetEpoch) { mutableStateOf<String?>(null) }
-                        var botPick by remember(resetEpoch) { mutableStateOf<String?>(null) }
-                        val opts = listOf("سنگ", "کاغذ", "قیچی")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            opts.forEach { o ->
-                                FilledTonalButton(onClick = {
-                                    picked = o
-                                    botPick = opts[Random.nextInt(opts.size)]
-                                }) {
-                                    Text(o)
-                                }
-                            }
-                        }
-                        if (picked != null && botPick != null) {
-                            Text("انتخاب شما: $picked • حریف: $botPick", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-
-                    GameId.LIGHT_CONNECT -> {
-                        var connected by remember(resetEpoch) { mutableStateOf(false) }
-                        Text("نقطه هم‌رنگ را به هم وصل کنید تا لامپ روشن شود:", style = MaterialTheme.typography.bodySmall)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    if (outcome is TrainingOutcome.Completed && exerciseIndex < exercises.lastIndex) {
+                        BoardBox3DButton(
+                            onClick = { exerciseIndex++ },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).testTag("training_next_btn")
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFF102A2E),
-                                modifier = Modifier
-                                    .clickable { connected = !connected }
-                                    .padding(2.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0xFFFFC107)))
-                                    Box(
-                                        Modifier
-                                            .width(44.dp)
-                                            .height(6.dp)
-                                            .background(if (connected) Color(0xFFFFC107) else Color.White.copy(alpha = 0.25f), RoundedCornerShape(3.dp))
-                                    )
-                                    Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0xFFFFC107)))
-                                }
-                            }
-                            Icon(
-                                imageVector = Icons.Default.Lightbulb,
-                                contentDescription = "لامپ تمرینی",
-                                tint = if (connected) Color(0xFFFFC107) else Color.Gray,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                        if (connected) {
-                            Text("لامپ روشن شد! در بازی اصلی تمام خانه را هم پر کنید.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-
-                    else -> {
-                        var practiceStep by remember(gameId, resetEpoch) { mutableIntStateOf(0) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button(onClick = { practiceStep++ }) {
-                                Text("اجرای گام تمرینی (${practiceStep + 1})")
-                            }
-                            if (practiceStep > 0) {
-                                Text("عالی! گام‌های تمرین ثبت شد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                            }
+                            Text("تمرین بعدی")
                         }
                     }
                 }
@@ -655,6 +701,8 @@ fun StatsScreen(
     val bestScore = history.maxOfOrNull { it.score } ?: 0
     val bestWinTime = history.filter { it.isLocalHumanWin && it.durationMillis > 0 }.minOfOrNull { it.durationMillis }
 
+    BackHandler(onBack = onBack)
+
     BoardBoxBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
@@ -665,7 +713,11 @@ fun StatsScreen(
                     onBack = onBack,
                     actions = {
                         if (history.isNotEmpty()) {
-                            IconButton(onClick = onClearHistory) {
+                            BoardBox3DIconButton(
+                                onClick = onClearHistory,
+                                contentDescription = "پاک کردن آمار",
+                                modifier = Modifier.padding(end = 6.dp)
+                            ) {
                                 Icon(Icons.Default.DeleteSweep, contentDescription = "پاک کردن آمار")
                             }
                         }
@@ -691,10 +743,14 @@ fun StatsScreen(
                             HorizontalDivider()
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("بهترین امتیاز: $bestScore", style = MaterialTheme.typography.labelLarge)
-                                Text(
-                                    "بهترین زمان برد: ${bestWinTime?.let { formatDurationFa(it) } ?: "--:--"}",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("بهترین زمان برد:", style = MaterialTheme.typography.labelLarge)
+                                    LtrText(
+                                        text = bestWinTime?.let { formatDurationFa(it) } ?: "--:--",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = NunitoFontFamily),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -726,13 +782,24 @@ fun StatsScreen(
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(entry.playersSummaryFa, style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        "برنده: ${entry.winnerName} • زمان: ${formatDurationFa(entry.durationMillis)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "برنده: ${entry.winnerName} • زمان:",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        LtrText(
+                                            text = formatDurationFa(entry.durationMillis),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = NunitoFontFamily),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
-                                Text("${entry.score}", fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold)
+                                LtrText(
+                                    text = "${entry.score}",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = NunitoFontFamily),
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -745,7 +812,11 @@ fun StatsScreen(
 @Composable
 private fun StatPill(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontFamily = NunitoFontFamily, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        LtrText(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = NunitoFontFamily),
+            fontWeight = FontWeight.Bold
+        )
         Text(label, style = MaterialTheme.typography.labelSmall)
     }
 }
@@ -764,6 +835,8 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
+
     BoardBoxBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
@@ -862,11 +935,13 @@ fun AboutScreen(
     onOpenSupport: () -> Unit,
     onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
+
     BoardBoxBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                BoardBoxTopBar(titleFa = "درباره برنامه", subtitleFa = "BoardBox • میزِ بازی", onBack = onBack)
+                BoardBoxTopBar(titleFa = "درباره برنامه", subtitleFa = "میزِ بازی • BoardBox", onBack = onBack)
             }
         ) { innerPadding ->
             Column(
@@ -884,17 +959,24 @@ fun AboutScreen(
                             "مجموعه کامل ۱۰ بازی تخته‌ای و فکری بومی اندروید، کاملاً آفلاین و بدون نیاز به سرور ابری. شامل هوش مصنوعی هوشمند، چندنفره محلی با کد اتاق و گفت‌وگوی آفلاین روی هات‌اسپات و Wi-Fi Direct، ۱۱ تم روشن فانتزی، آموزش‌های تعاملی فارسی و پروفایل سلفی.",
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        Text("شناسه بسته: com.boardbox.game", fontFamily = NunitoFontFamily, style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("شناسه بسته:", style = MaterialTheme.typography.labelMedium)
+                            LtrText(
+                                text = "com.boardbox.game",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = NunitoFontFamily),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
 
-                Button(
+                BoardBox3DButton(
                     onClick = onOpenSupport,
-                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("about_support_btn")
+                    modifier = Modifier.fillMaxWidth().testTag("about_support_btn")
                 ) {
                     Icon(Icons.Default.Favorite, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("حمایت از سازنده (Support the Developer)")
+                    Text("حمایت از سازنده • قدردانی داوطلبانه")
                 }
             }
         }

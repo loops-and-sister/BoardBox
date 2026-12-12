@@ -45,6 +45,9 @@ import com.example.engine.core.GameAction
 import com.example.engine.core.GameId
 import com.example.engine.core.MatchStatus
 import com.example.engine.games.*
+import com.example.ui.components.BoardBox3DIconButton
+import com.example.ui.components.BoardBox3DTonalButton
+import com.example.ui.components.LtrText
 import com.example.ui.motion.AnimatedPopIn
 import com.example.ui.motion.AnimationController
 import com.example.ui.theme.LocalBoardBoxTokens
@@ -120,7 +123,7 @@ fun TicTacToeBoard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (valCell != -1) {
-                                    AnimatedPopIn(triggerKey = valCell) {
+                                    AnimatedPopIn(triggerKey = "${idx}_${valCell}_${state.moveCount}") {
                                         Canvas(modifier = Modifier.fillMaxSize(0.58f)) {
                                             val stroke = size.minDimension * if (options.pieceStyleIndex == 2) 0.22f else 0.18f
                                             if (valCell == 0) {
@@ -198,9 +201,20 @@ fun DotsAndBoxesBoard(
 ) {
     val tokens = LocalBoardBoxTokens.current
     val visual = tokens.forGame(GameId.DOTS_AND_BOXES).applyBoardStyle(options.boardStyleIndex)
+    val reduceMotion = LocalReduceMotion.current
     val n = state.gridSize
 
     val boardWoodBg = if (options.boardStyleIndex == 0) Color(0xFFF3DEC0) else visual.boardInnerSurface
+
+    val lastLineProgress = remember { Animatable(1f) }
+    LaunchedEffect(state.stateVersion, reduceMotion) {
+        if (reduceMotion || state.moveCount == 0 || state.lastLineIndex < 0) {
+            lastLineProgress.snapTo(1f)
+        } else {
+            lastLineProgress.snapTo(0.15f)
+            lastLineProgress.animateTo(1f, AnimationController.crispTween(false, 220))
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(tokens.cardCornerRadius + 2.dp),
@@ -321,18 +335,24 @@ fun DotsAndBoxesBoard(
                         )
                     } else {
                         val pColor = tokens.playerColors[state.players[owner].colorIndex % tokens.playerColors.size]
-                        val isLast = options.showLegalAndLastMoves && state.lastLineHorizontal == true && state.lastLineIndex == idx
+                        val isNewest = state.lastLineHorizontal == true && state.lastLineIndex == idx
+                        val isLast = options.showLegalAndLastMoves && isNewest
+                        val drawFrac = if (isNewest) lastLineProgress.value else 1f
+                        val animEnd = Offset(
+                            start.x + (end.x - start.x) * drawFrac,
+                            start.y + (end.y - start.y) * drawFrac
+                        )
                         drawLine(
                             color = Color.Black.copy(alpha = 0.18f),
                             start = start + Offset(0f, 3f),
-                            end = end + Offset(0f, 3f),
+                            end = animEnd + Offset(0f, 3f),
                             strokeWidth = 14f,
                             cap = StrokeCap.Round
                         )
                         drawLine(
                             color = pColor,
                             start = start,
-                            end = end,
+                            end = animEnd,
                             strokeWidth = if (isLast) 16f else 13f,
                             cap = StrokeCap.Round
                         )
@@ -357,18 +377,24 @@ fun DotsAndBoxesBoard(
                         )
                     } else {
                         val pColor = tokens.playerColors[state.players[owner].colorIndex % tokens.playerColors.size]
-                        val isLast = options.showLegalAndLastMoves && state.lastLineHorizontal == false && state.lastLineIndex == idx
+                        val isNewest = state.lastLineHorizontal == false && state.lastLineIndex == idx
+                        val isLast = options.showLegalAndLastMoves && isNewest
+                        val drawFrac = if (isNewest) lastLineProgress.value else 1f
+                        val animEnd = Offset(
+                            start.x + (end.x - start.x) * drawFrac,
+                            start.y + (end.y - start.y) * drawFrac
+                        )
                         drawLine(
                             color = Color.Black.copy(alpha = 0.18f),
                             start = start + Offset(2f, 3f),
-                            end = end + Offset(2f, 3f),
+                            end = animEnd + Offset(2f, 3f),
                             strokeWidth = 14f,
                             cap = StrokeCap.Round
                         )
                         drawLine(
                             color = pColor,
                             start = start,
-                            end = end,
+                            end = animEnd,
                             strokeWidth = if (isLast) 16f else 13f,
                             cap = StrokeCap.Round
                         )
@@ -570,10 +596,10 @@ fun CheckersBoard(
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (state.moveHistory.isNotEmpty()) {
-                    FilledTonalButton(
+                    BoardBox3DTonalButton(
                         onClick = { showReviewPanel = !showReviewPanel },
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        modifier = Modifier.height(34.dp).testTag("checkers_review_toggle")
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("checkers_review_toggle")
                     ) {
                         Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -581,10 +607,10 @@ fun CheckersBoard(
                     }
                 }
                 if (options.showUndoButton && onUndo != null && state.undoStack.isNotEmpty()) {
-                    FilledTonalButton(
+                    BoardBox3DTonalButton(
                         onClick = onUndo,
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        modifier = Modifier.height(34.dp).testTag("checkers_undo_btn")
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.testTag("checkers_undo_btn")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -640,11 +666,13 @@ fun CheckersBoard(
                                 // Optional 1..32 Square Numbers (Reference Image 3 option)
                                 val sqNum = if (options.showSquareNumbers) CheckersRules.squareNumber(idx) else null
                                 if (sqNum != null) {
-                                    Text(
+                                    LtrText(
                                         text = "$sqNum",
-                                        fontFamily = NunitoFontFamily,
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = NunitoFontFamily,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
                                         color = visual.cellLight.copy(alpha = 0.85f),
                                         modifier = Modifier.align(Alignment.TopStart).padding(2.dp)
                                     )
@@ -738,25 +766,35 @@ fun CheckersBoard(
                             fontWeight = FontWeight.Bold
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            IconButton(onClick = { reviewPlyIndex = 0 }, modifier = Modifier.size(32.dp)) {
+                            BoardBox3DIconButton(
+                                onClick = { reviewPlyIndex = 0 },
+                                contentDescription = "ابتدا",
+                                size = 48.dp
+                            ) {
                                 Icon(Icons.Default.FirstPage, contentDescription = "ابتدا")
                             }
-                            IconButton(
+                            BoardBox3DIconButton(
                                 onClick = { reviewPlyIndex = (curPly - 1).coerceAtLeast(0) },
-                                modifier = Modifier.size(32.dp)
+                                contentDescription = "قبلی",
+                                size = 48.dp
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "قبلی")
                             }
-                            IconButton(
+                            BoardBox3DIconButton(
                                 onClick = {
                                     val next = (curPly + 1).coerceAtMost(state.boardSnapshots.lastIndex)
                                     reviewPlyIndex = if (next == state.boardSnapshots.lastIndex) null else next
                                 },
-                                modifier = Modifier.size(32.dp)
+                                contentDescription = "بعدی",
+                                size = 48.dp
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "بعدی")
                             }
-                            IconButton(onClick = { reviewPlyIndex = null }, modifier = Modifier.size(32.dp)) {
+                            BoardBox3DIconButton(
+                                onClick = { reviewPlyIndex = null },
+                                contentDescription = "آخر",
+                                size = 48.dp
+                            ) {
                                 Icon(Icons.Default.LastPage, contentDescription = "آخر")
                             }
                         }
@@ -779,7 +817,10 @@ fun CheckersBoard(
                                                 .clip(CircleShape)
                                                 .background(if (rec.playerIndex == 0) p0Color else p1Color)
                                         )
-                                        Text("${ply}: ${rec.notation}", fontFamily = NunitoFontFamily, fontSize = 11.sp)
+                                        LtrText(
+                                            text = "${ply}: ${rec.notation}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = NunitoFontFamily, fontSize = 11.sp)
+                                        )
                                     }
                                 }
                             )

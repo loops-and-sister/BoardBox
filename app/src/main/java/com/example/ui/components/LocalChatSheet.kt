@@ -157,10 +157,9 @@ fun LocalChatPanel(
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
-                                            Text(
+                                            LtrText(
                                                 text = timeFormatter.format(Date(msg.timestampMs)),
-                                                fontFamily = NunitoFontFamily,
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = NunitoFontFamily),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -216,7 +215,7 @@ fun LocalChatPanel(
                 singleLine = true,
                 modifier = Modifier.weight(1f).testTag("chat_input_field")
             )
-            FilledIconButton(
+            BoardBox3DIconButton(
                 onClick = {
                     when (val res = onSendMessage(draft, ChatMessageType.TEXT)) {
                         is ChatSendValidation.Valid -> {
@@ -226,7 +225,12 @@ fun LocalChatPanel(
                         is ChatSendValidation.Rejected -> errorMsg = res.reasonFa
                     }
                 },
-                modifier = Modifier.size(48.dp).testTag("chat_send_btn")
+                enabled = draft.isNotBlank(),
+                contentDescription = "ارسال پیام",
+                size = 48.dp,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.testTag("chat_send_btn")
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "ارسال پیام")
             }

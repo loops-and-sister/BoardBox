@@ -81,11 +81,21 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            text = "BoardBox • ${prefs.selectedTheme.titleFa}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LtrText(
+                                text = "BoardBox",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = NunitoFontFamily),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "• ${prefs.selectedTheme.titleFa}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
 
                     Surface(
@@ -310,11 +320,11 @@ fun HomeScreen(
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                             }
-                                            IconButton(
+                                            BoardBox3DIconButton(
                                                 onClick = { pendingDeleteSaved = saved },
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .testTag("home_delete_saved_${saved.saveId}")
+                                                contentDescription = "حذف ذخیره ${saved.titleFa}",
+                                                size = 48.dp,
+                                                modifier = Modifier.testTag("home_delete_saved_${saved.saveId}")
                                             ) {
                                                 Icon(
                                                     Icons.Default.DeleteOutline,
@@ -386,18 +396,19 @@ fun HomeScreen(
             title = { Text("حذف بازی ذخیره‌شده") },
             text = { Text("آیا از حذف این بازی ذخیره‌شده مطمئن هستید؟ این عملیات قابل بازگشت نیست.") },
             confirmButton = {
-                Button(
+                BoardBox3DButton(
                     onClick = {
                         onDeleteSaved(target.saveId)
                         pendingDeleteSaved = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
                 ) {
                     Text("حذف")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteSaved = null }) {
+                BoardBox3DOutlinedButton(onClick = { pendingDeleteSaved = null }) {
                     Text("انصراف")
                 }
             }
@@ -450,15 +461,15 @@ private fun CompactMenuChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    FilledTonalButton(
+    BoardBox3DTonalButton(
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
-        modifier = modifier.height(60.dp).testTag(tag)
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+        modifier = modifier.height(62.dp).testTag(tag)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.height(2.dp))
-            Text(titleFa, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(titleFa, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -504,10 +515,9 @@ private fun GameSelectionCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(def.titleFa, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(
+                        LtrText(
                             text = def.titleEn,
-                            fontFamily = NunitoFontFamily,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = NunitoFontFamily),
                             color = badgeColor
                         )
                     }
@@ -517,8 +527,10 @@ private fun GameSelectionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(
+                BoardBox3DIconButton(
                     onClick = onOpenTutorial,
+                    contentDescription = "آموزش ${def.titleFa}",
+                    size = 48.dp,
                     modifier = Modifier.testTag("tutorial_btn_${def.id.id}")
                 ) {
                     Icon(Icons.Default.HelpOutline, contentDescription = "آموزش ${def.titleFa}")
@@ -529,27 +541,15 @@ private fun GameSelectionCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AssistChip(
-                    onClick = {},
-                    label = {
-                        Text(
-                            if (def.minPlayers == def.maxPlayers) "${def.minPlayers} نفره"
-                            else "${def.minPlayers} تا ${def.maxPlayers} نفر",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
+                StatusBadgePill(
+                    text = if (def.minPlayers == def.maxPlayers) "${def.minPlayers} نفره"
+                    else "${def.minPlayers} تا ${def.maxPlayers} نفر"
                 )
                 if (def.supportsBots) {
-                    AssistChip(
-                        onClick = {},
-                        label = { Text("بات ${def.maxBotLevels} سطحی", style = MaterialTheme.typography.labelSmall) }
-                    )
+                    StatusBadgePill(text = "بات ${def.maxBotLevels} سطحی")
                 }
                 if (def.id == GameId.LIGHT_CONNECT) {
-                    AssistChip(
-                        onClick = {},
-                        label = { Text("۱۲ مرحله معمایی", style = MaterialTheme.typography.labelSmall) }
-                    )
+                    StatusBadgePill(text = "۱۲ مرحله معمایی")
                 }
             }
 
@@ -557,7 +557,7 @@ private fun GameSelectionCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                BoardBox3DButton(
                     onClick = onPlaySolo,
                     modifier = Modifier.weight(1f).testTag("play_solo_${def.id.id}")
                 ) {
@@ -571,7 +571,7 @@ private fun GameSelectionCard(
                 }
 
                 if (def.maxPlayers > 1) {
-                    OutlinedButton(
+                    BoardBox3DOutlinedButton(
                         onClick = onPlayMulti,
                         modifier = Modifier.weight(1f).testTag("play_multi_${def.id.id}")
                     ) {

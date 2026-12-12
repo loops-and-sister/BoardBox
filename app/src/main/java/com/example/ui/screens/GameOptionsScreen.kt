@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -22,18 +21,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.GameOptionsConfig
 import com.example.data.UserPreferences
 import com.example.engine.core.GameId
 import com.example.engine.core.GameRegistry
-import com.example.ui.components.BoardBoxBackdrop
-import com.example.ui.components.BoardBoxTopBar
-import com.example.ui.components.ThemeSurfaceCard
+import com.example.ui.components.*
 import com.example.ui.theme.BoardBoxTokens
 import com.example.ui.theme.LocalBoardBoxTokens
-import com.example.ui.theme.NunitoFontFamily
 
 @Composable
 fun GameOptionsScreen(
@@ -79,7 +76,7 @@ fun GameOptionsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
             ) {
-                // Visual Board & Piece Style Selectors (Reference Image 3)
+                // Visual Board & Piece Style Selectors
                 if (supportsBoardStyle || supportsPieceStyle) {
                     item {
                         ThemeSurfaceCard {
@@ -120,7 +117,7 @@ fun GameOptionsScreen(
                                             },
                                             testTagPrefix = "piece_style"
                                         ) {
-                                            MiniPiecePreview(tokens = tokens, gameId = gameId, pieceStyle = draft.pieceStyleIndex)
+                                            MiniPiecePreview(tokens = tokens, pieceStyle = draft.pieceStyleIndex)
                                         }
                                     }
                                 }
@@ -129,7 +126,7 @@ fun GameOptionsScreen(
                     }
                 }
 
-                // General Visual & Gameplay Checkboxes (Reference Image 3)
+                // General Visual & Gameplay Checkboxes
                 item {
                     ThemeSurfaceCard {
                         Column(
@@ -259,23 +256,22 @@ fun GameOptionsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedButton(
+                        BoardBox3DOutlinedButton(
                             onClick = onBack,
-                            modifier = Modifier.weight(1f).height(52.dp)
+                            modifier = Modifier.weight(1f)
                         ) {
                             Text("انصراف", style = MaterialTheme.typography.titleSmall)
                         }
-                        Button(
+                        BoardBox3DButton(
                             onClick = {
                                 onSaveOptions(gameId, draft)
                                 onBack()
                             },
                             modifier = Modifier
                                 .weight(1.4f)
-                                .height(52.dp)
                                 .testTag("save_game_options_btn")
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null)
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("ذخیره تنظیمات", style = MaterialTheme.typography.titleSmall)
                         }
@@ -302,17 +298,19 @@ private fun CarouselVisualPicker(
         Text(titleFa, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FilledTonalIconButton(
+            BoardBox3DIconButton(
                 onClick = onPrev,
-                modifier = Modifier.size(38.dp).testTag("${testTagPrefix}_prev")
+                contentDescription = "قبلی",
+                size = 48.dp,
+                modifier = Modifier.testTag("${testTagPrefix}_prev")
             ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "قبلی")
             }
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(68.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                     .testTag("${testTagPrefix}_preview"),
@@ -320,9 +318,11 @@ private fun CarouselVisualPicker(
             ) {
                 preview()
             }
-            FilledTonalIconButton(
+            BoardBox3DIconButton(
                 onClick = onNext,
-                modifier = Modifier.size(38.dp).testTag("${testTagPrefix}_next")
+                contentDescription = "بعدی",
+                size = 48.dp,
+                modifier = Modifier.testTag("${testTagPrefix}_next")
             ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "بعدی")
             }
@@ -348,7 +348,7 @@ private fun MiniBoardPreview(tokens: BoardBoxTokens, gameId: GameId, boardStyle:
 }
 
 @Composable
-private fun MiniPiecePreview(tokens: BoardBoxTokens, gameId: GameId, pieceStyle: Int) {
+private fun MiniPiecePreview(tokens: BoardBoxTokens, pieceStyle: Int) {
     val p0 = tokens.playerColors[0]
     val p1 = tokens.playerColors[1]
     Canvas(modifier = Modifier.fillMaxSize().background(tokens.cardGradientStart)) {
@@ -385,8 +385,9 @@ private fun OptionCheckboxRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable { onCheckedChange(!checked) }
+            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) }
             .padding(vertical = 4.dp, horizontal = 4.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,

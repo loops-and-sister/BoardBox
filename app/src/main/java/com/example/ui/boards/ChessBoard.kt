@@ -26,6 +26,8 @@ import com.example.engine.core.GameAction
 import com.example.engine.core.GameId
 import com.example.engine.core.MatchStatus
 import com.example.engine.games.*
+import com.example.ui.components.BoardBox3DTonalButton
+import com.example.ui.components.LtrText
 import com.example.ui.components.formatDurationFa
 import com.example.ui.motion.AnimationController
 import com.example.ui.theme.LocalBoardBoxTokens
@@ -160,21 +162,25 @@ fun ChessBoard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (c == 0 && (options.showSquareNumbers || options.boardStyleIndex == 0)) {
-                                    Text(
+                                    LtrText(
                                         text = "${8 - r}",
-                                        fontFamily = NunitoFontFamily,
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = NunitoFontFamily,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
                                         color = if (isDark) visual.cellLight.copy(alpha = 0.85f) else visual.cellDark,
                                         modifier = Modifier.align(Alignment.TopStart).padding(2.dp)
                                     )
                                 }
                                 if (r == 7 && (options.showSquareNumbers || options.boardStyleIndex == 0)) {
-                                    Text(
+                                    LtrText(
                                         text = ('a' + c).toString(),
-                                        fontFamily = NunitoFontFamily,
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = NunitoFontFamily,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
                                         color = if (isDark) visual.cellLight.copy(alpha = 0.85f) else visual.cellDark,
                                         modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp)
                                     )
@@ -226,15 +232,18 @@ fun ChessBoard(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (isReviewing) {
-                            TextButton(onClick = { reviewPlyIndex = null }) {
-                                Text("بازگشت به بازی")
+                            BoardBox3DTonalButton(
+                                onClick = { reviewPlyIndex = null },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text("بازگشت به بازی", fontSize = 11.sp)
                             }
                         }
                         if (options.showUndoButton && onUndo != null && state.undoStack.isNotEmpty()) {
-                            FilledTonalButton(
+                            BoardBox3DTonalButton(
                                 onClick = onUndo,
-                                contentPadding = PaddingValues(horizontal = 10.dp),
-                                modifier = Modifier.height(34.dp).testTag("chess_undo_btn")
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("chess_undo_btn")
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -256,10 +265,9 @@ fun ChessBoard(
                                 reviewPlyIndex = if (ply == state.boardSnapshots.lastIndex) null else ply
                             },
                             label = {
-                                Text(
+                                LtrText(
                                     text = "${(idx / 2) + 1}${if (idx % 2 == 0) "." else "..."} ${rec.notation}",
-                                    fontFamily = NunitoFontFamily,
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = NunitoFontFamily, fontSize = 12.sp)
                                 )
                             }
                         )
@@ -284,13 +292,13 @@ fun ChessBoard(
                         ChessPieceType.BISHOP,
                         ChessPieceType.KNIGHT
                     ).forEach { type ->
-                        FilledTonalButton(
+                        BoardBox3DTonalButton(
                             onClick = {
                                 pendingPromotionMove = null
                                 selectedSquare = null
                                 onAction(ChessAction(state.currentPlayerIndex, fromSq, toSq, promotion = type))
                             },
-                            contentPadding = PaddingValues(8.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(modifier = Modifier.size(34.dp)) {
@@ -322,9 +330,9 @@ private fun ClockPill(label: String, millis: Long, active: Boolean) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(
+            LtrText(
                 text = formatDurationFa(millis),
-                fontFamily = NunitoFontFamily,
+                style = MaterialTheme.typography.labelLarge.copy(fontFamily = NunitoFontFamily),
                 fontWeight = FontWeight.Bold,
                 color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
             )
